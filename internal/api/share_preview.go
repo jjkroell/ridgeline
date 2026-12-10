@@ -391,5 +391,10 @@ func shareHead(site shareSite, p sharePreview, seo *seoDoc) string {
 	if seo != nil && seo.JSONLD != "" {
 		fmt.Fprintf(&b, "<script type=\"application/ld+json\" data-ridgeline-seo>%s</script>\n", seo.JSONLD)
 	}
+	// The page's live summary, read once by the app (lib/pageSummary). JSON
+	// escapes <, > and &, so the value can't close the element.
+	if seo != nil && seo.Summary != "" {
+		fmt.Fprintf(&b, "<script type=\"application/json\" id=\"ridgeline-page-summary\">%s</script>\n", seo.Summary)
+	}
 	return b.String()
 }

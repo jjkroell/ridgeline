@@ -168,6 +168,9 @@ type seoDoc struct {
 	Title, Description string
 	Body               string // HTML, already escaped
 	JSONLD             string
+	// Summary is the page's live summary as JSON (page_summary.go), for the
+	// app to show in the page header and its "About this page" section.
+	Summary string
 }
 
 func seoRoleWord(role string) string {
@@ -299,6 +302,19 @@ func (s *Server) seoFor(site shareSite, p *sharePreview) *seoDoc {
 		doc.Title, doc.Description = sec.Title, sec.Description
 		fmt.Fprintf(&b, "<h1>%s</h1>\n", esc(sec.Heading))
 		seoParas(&b, sec.Paras)
+		if sum := s.pageSummaryFor(p.Path); sum != nil {
+			if j, err := json.Marshal(sum); err == nil {
+				doc.Summary = string(j)
+			}
+			seoParas(&b, append([]string{sum.Live}, sum.About...))
+			if len(sum.List) > 0 && p.Path != "/nodes" { // /nodes lists them all below
+				fmt.Fprintf(&b, "<h2>%s</h2>\n<ul>\n", esc(sum.ListTitle))
+				for _, item := range sum.List {
+					fmt.Fprintf(&b, "<li>%s</li>\n", esc(item))
+				}
+				b.WriteString("</ul>\n")
+			}
+		}
 		if p.Path == "/nodes" {
 			// Names only, no links: robots.txt keeps Google out of the node pages,
 			// and linking them here only fed its backlog.

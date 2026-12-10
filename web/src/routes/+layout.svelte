@@ -18,6 +18,8 @@
 	import { consent } from '$lib/consent.svelte';
 	import { env } from '$lib/env.svelte';
 	import DevBanner from '$lib/components/DevBanner.svelte';
+	import PageAbout from '$lib/components/PageAbout.svelte';
+	import { pageSummary } from '$lib/pageSummary.svelte';
 	import OfflineBanner from '$lib/components/OfflineBanner.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import CommandPalette from '$lib/components/CommandPalette.svelte';
@@ -86,6 +88,12 @@
 	// A seasonal theme starting (by date or the admin switch) opens What's new
 	// once per season. Waits for /api/health, which carries the admin's switch.
 	onMount(() => seasonal.load());
+	// The live page summary for whichever page is showing (desktop pages only;
+	// /m has no PageHeader or About section).
+	$effect(() => {
+		const path = page.url.pathname;
+		untrack(() => pageSummary.load(path));
+	});
 
 	// A shared link like /faq#bridging: the browser jumps to the section in the
 	// prerendered HTML, then hydration and web fonts shrink the content above it,
@@ -395,6 +403,7 @@
 
 		<main class="flex-1">
 			{@render children()}
+			<PageAbout />
 		</main>
 	</div>
 </div>

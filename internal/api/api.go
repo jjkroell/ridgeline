@@ -49,6 +49,8 @@ type Server struct {
 	nodeCache *respCache
 	// nodeList briefly reuses the node-list scan (see nodelist.go).
 	nodeList nodeList
+	// summaryCache holds the mesh figures the page summaries quote (page_summary.go).
+	summaryCache summaryCache
 	// site is the public name and origin from the web build's share-site.json,
 	// set when the web UI is mounted; sitemapCache holds /sitemap.xml (seo.go).
 	site         shareSite
@@ -184,6 +186,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/contact", s.contact)
 	mux.HandleFunc("POST /api/survey/{id}", s.surveySubmit)
 	mux.HandleFunc("GET /api/stats", s.stats)
+	mux.HandleFunc("GET /api/page-summary", s.pageSummaryAPI)
 	mux.HandleFunc("GET /api/nodes", s.nodes)
 	mux.HandleFunc("GET /api/nodes/{pubkey}", s.nodeDetail)
 	mux.HandleFunc("GET /api/nodes/{pubkey}/history", s.nodeHistory)

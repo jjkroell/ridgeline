@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { page } from '$app/state';
+	import { pageSummary } from '$lib/pageSummary.svelte';
 	interface Props {
 		eyebrow: string;
 		title: string;
@@ -10,6 +12,10 @@
 		children?: import('svelte').Snippet;
 	}
 	let { eyebrow, title, titleLeft, intro, children }: Props = $props();
+
+	// The page's live figures (lib/pageSummary), server-written so they are there
+	// even before the page's own data loads.
+	const live = $derived(pageSummary.for(page.url.pathname)?.live);
 </script>
 
 <header class="flex flex-wrap items-end justify-between gap-4 px-6 py-6 md:px-10">
@@ -31,6 +37,7 @@
 	{#if intro}
 		<p class="rise text-fg-dim -mt-1 max-w-5xl basis-full text-sm leading-relaxed">
 			{#if typeof intro === 'string'}{intro}{:else}{@render intro()}{/if}
+			{#if live}<span class="page-live block pt-1">{live}</span>{/if}
 		</p>
 	{/if}
 </header>

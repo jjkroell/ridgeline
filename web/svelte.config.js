@@ -16,7 +16,6 @@ const inlineScripts = [...appHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map
 // leaflet-basemap.ts, map-hillshade.ts and coverage.ts.
 const TILE_HOSTS = [
 	'https://tiles.openfreemap.org',
-	'https://maps.ve7kod.ca',
 	'https://server.arcgisonline.com',
 	'https://*.tile.opentopomap.org',
 	'https://s3.amazonaws.com'

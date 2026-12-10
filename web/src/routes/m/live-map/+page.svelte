@@ -12,7 +12,7 @@
 	import { api, type Node } from '$lib/api';
 	import { live, hashColor } from '$lib/live.svelte';
 	import { theme } from '$lib/theme.svelte';
-	import { basemapStyle, basemapHasHillshade, basemapHasLocalTerrain, collapseAttribution, ensureLocalTerrain, basemapHasTint, ensureTint } from '$lib/map-basemap';
+	import { basemapStyle, basemapHasHillshade, collapseAttribution, basemapHasTint, ensureTint } from '$lib/map-basemap';
 	import { basemap } from '$lib/basemap.svelte';
 	import { ensureHillshade } from '$lib/map-hillshade';
 	import { ROLE_HEX, SEGMENT_COLOR, locatedNodes } from '$lib/map-util';
@@ -238,7 +238,6 @@
 	function ensureOverlays() {
 		if (!map || !map.isStyleLoaded()) return;
 		if (basemapHasHillshade(currentBasemap)) ensureHillshade(map, basemapLight);
-		if (basemapHasLocalTerrain(currentBasemap)) ensureLocalTerrain(map, basemapLight);
 		if (basemapHasTint(currentBasemap)) ensureTint(map, basemapLight);
 		if (!map.getSource('nodes')) addLayers();
 	}
@@ -309,7 +308,6 @@
 			if (!map) return;
 			map.resize();
 			if (basemapHasHillshade(currentBasemap)) ensureHillshade(map, basemapLight);
-			if (basemapHasLocalTerrain(currentBasemap)) ensureLocalTerrain(map, basemapLight);
 			if (basemapHasTint(currentBasemap)) ensureTint(map, basemapLight);
 			addLayers();
 			collapseAttribution(map);

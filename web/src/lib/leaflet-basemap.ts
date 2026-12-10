@@ -105,22 +105,6 @@ export function leafletBasemap(id: string, light: boolean): LeafletBasemap {
 					attribution: OTM_ATTR
 				}
 			};
-		case 'localterrain':
-			// Self-hosted terrain (Copernicus GLO-30) via the maps.ve7kod.ca tunnel;
-			// two themed renders follow the UI theme. Real tiles to z14 (overzoomed
-			// past that). Themed Esri gray labels ride on top so place/road names
-			// stay crisp at any zoom (full vector roads need WebGL → MapLibre path).
-			return {
-				base: {
-					// ?v= cache-buster — bump on re-render (v3 = OSM-coastline sea mask). See map-basemap.ts.
-					url: `https://maps.ve7kod.ca/terrain-${light ? 'light' : 'dark'}/{z}/{x}/{y}.png?v=3`,
-					maxZoom: 19,
-					maxNativeZoom: 14,
-					attribution:
-						'Terrain: <a href="https://github.com/tilezen/joerd" target="_blank" rel="noopener">Tilezen Joerd</a> recipe · Copernicus GLO-30 · self-hosted'
-				},
-				labels: esriGrayLabels(light)
-			};
 		case 'topo':
 		default:
 			// Shaded relief over the themed base — the closest raster match to the

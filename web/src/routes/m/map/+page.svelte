@@ -13,7 +13,7 @@
 	import { roleLabel } from '$lib/format';
 	import { theme } from '$lib/theme.svelte';
 	import { favorites } from '$lib/favorites.svelte';
-	import { basemapStyle, basemapHasHillshade, basemapHasLocalTerrain, collapseAttribution, ensureLocalTerrain, basemapHasTint, ensureTint } from '$lib/map-basemap';
+	import { basemapStyle, basemapHasHillshade, collapseAttribution, basemapHasTint, ensureTint } from '$lib/map-basemap';
 	import { basemap } from '$lib/basemap.svelte';
 	import { ensureHillshade } from '$lib/map-hillshade';
 	import { ROLE_HEX, FAV_COLOR, SEGMENT_COLOR, locatedNodes } from '$lib/map-util';
@@ -216,7 +216,6 @@
 	function ensureOverlays() {
 		if (!map || !map.isStyleLoaded()) return;
 		if (basemapHasHillshade(currentBasemap)) ensureHillshade(map, basemapLight);
-		if (basemapHasLocalTerrain(currentBasemap)) ensureLocalTerrain(map, basemapLight);
 		if (basemapHasTint(currentBasemap)) ensureTint(map, basemapLight);
 		if (!map.getSource('nodes')) { addLayers(); updateSource(); drawCoverage(); }
 	}
@@ -282,7 +281,6 @@
 			if (!map) return;
 			map.resize();
 			if (basemapHasHillshade(currentBasemap)) ensureHillshade(map, basemapLight);
-			if (basemapHasLocalTerrain(currentBasemap)) ensureLocalTerrain(map, basemapLight);
 			if (basemapHasTint(currentBasemap)) ensureTint(map, basemapLight);
 			addLayers();
 			updateSource();

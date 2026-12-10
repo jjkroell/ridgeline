@@ -12,7 +12,7 @@
 	import { ago, shortKey, fmtNum, fmtSnr, snrColor, roleColor, roleLabel, nodeStatus, lastHeard, fmtRadio, fmtCoord, fmtAirtime, fmtClockDrift, clockDriftLevel } from '$lib/format';
 	import { nodeHashId } from '$lib/hash-ids';
 	import { favorites } from '$lib/favorites.svelte';
-	import { basemapStyleUrl, collapseAttribution } from '$lib/map-basemap';
+	import { basemapStyleUrl, brightenDarkInset, collapseAttribution } from '$lib/map-basemap';
 	import { ensureHillshade } from '$lib/map-hillshade';
 	import { theme } from '$lib/theme.svelte';
 	import { hasWebGL } from '$lib/webgl';
@@ -237,6 +237,8 @@
 		// style afterwards, so there is no later event to retry on.
 		const m = map;
 		m.once('idle', () => ensureHillshade(m, light));
+		// Repaint before the first tiles draw, so the near-black original never shows.
+		if (!light) m.once('style.load', () => brightenDarkInset(m));
 		map.on('load', () => { map?.resize(); if (map) collapseAttribution(map); });
 	});
 	$effect(() => {

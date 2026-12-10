@@ -130,6 +130,52 @@ export function ensureTint(map: MlMap, light: boolean): void {
 	}
 }
 
+// The node pages' locked inset maps are small (h-44) and have no basemap picker,
+// and OpenFreeMap's "dark" style is nearly all black there: land rgb(12,12,12),
+// water rgb(27,27,29), minor roads #181818, place names at 40% grey. Users on the
+// dark themes reported they couldn't make anything out. This lifts it to a
+// readable night palette: graphite land, clearly blue water, light roads with
+// gold highways, and bright place names. Applied in place, so it rides the same
+// vector tiles; layers a style lacks are skipped.
+const INSET_DARK: Paint[] = [
+	['background', 'background-color', '#262a30'],
+	['landuse_residential', 'fill-color', '#2b2f36'],
+	['landcover_wood', 'fill-color', '#25332b'],
+	['landuse_park', 'fill-color', '#25332b'],
+	['water', 'fill-color', '#1d4a73'],
+	['waterway', 'line-color', '#2a6194'],
+	['building', 'fill-color', '#33373e'],
+	['building', 'fill-outline-color', '#3c414a'],
+	['highway_path', 'line-color', '#4a4f58'],
+	['highway_minor', 'line-color', '#575d67'],
+	['highway_major_casing', 'line-color', '#3a3f47'],
+	['highway_major_inner', 'line-color', '#7a818c'],
+	['highway_major_subtle', 'line-color', '#6a717b'],
+	['highway_motorway_casing', 'line-color', '#5c4a22'],
+	['highway_motorway_inner', 'line-color', '#c9a24f'],
+	['highway_motorway_subtle', 'line-color', '#a8863f'],
+	['railway', 'line-color', '#4d525b'],
+	['railway_minor', 'line-color', '#4d525b'],
+	['water_name', 'text-color', '#a9c9ea'],
+	['water_name', 'text-halo-color', '#0f2640'],
+	['highway_name_other', 'text-color', '#b4bac3'],
+	['highway_name_other', 'text-halo-color', '#16181c'],
+	['highway_name_motorway', 'text-color', '#d8c08a'],
+	...['place_other', 'place_suburb', 'place_village', 'place_town', 'place_city', 'place_city_large'].flatMap(
+		(l): Paint[] => [
+			[l, 'text-color', '#eceff3'],
+			[l, 'text-halo-color', '#111316']
+		]
+	)
+];
+
+export function brightenDarkInset(map: MlMap): void {
+	for (const [layer, prop, value] of INSET_DARK) {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		if (map.getLayer(layer)) map.setPaintProperty(layer, prop as any, value);
+	}
+}
+
 // MapLibre's compact AttributionControl renders expanded by default. Collapse it
 // to the ⓘ button so the credits stay out of the way (still expandable on click).
 // Safe to call once the control exists; it stays collapsed afterwards because

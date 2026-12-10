@@ -7,7 +7,7 @@
 	import QRCode from 'qrcode';
 	import { copyText } from '$lib/mobile/context-menu.svelte';
 	import { api, type Node, type NodeAnalytics, type NodeHistoryEntry, type NodeObserverStat, type NodeActivity, type BlockEntry, type RFNeighbors } from '$lib/api';
-	import { basemapStyleUrl, collapseAttribution } from '$lib/map-basemap';
+	import { basemapStyleUrl, brightenDarkInset, collapseAttribution } from '$lib/map-basemap';
 	import { ensureHillshade } from '$lib/map-hillshade';
 	import { isLight, clusterColors } from '$lib/map-util';
 	import { hasWebGL } from '$lib/webgl';
@@ -357,6 +357,8 @@
 			// swaps style afterwards so there is no later event to retry on. 'idle' is
 			// guaranteed once the style has settled (same reason /map uses it).
 			m.once('idle', () => ensureHillshade(m, light));
+			// Repaint before the first tiles draw, so the near-black original never shows.
+			if (!light) m.once('style.load', () => brightenDarkInset(m));
 			m.on('load', () => collapseAttribution(m));
 			setTimeout(() => m.resize(), 80);
 		});

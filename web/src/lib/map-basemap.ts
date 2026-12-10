@@ -169,10 +169,26 @@ const INSET_DARK: Paint[] = [
 	)
 ];
 
+// The dark style sets every place name at 10 px, which is hard to read light on
+// dark at inset size. Bump them (and the halo, so the bigger text stays crisp).
+const INSET_DARK_LABEL_SIZE: [string, number][] = [
+	['place_other', 12],
+	['place_suburb', 12],
+	['place_village', 13],
+	['place_town', 14],
+	['place_city', 15],
+	['place_city_large', 17]
+];
+
 export function brightenDarkInset(map: MlMap): void {
 	for (const [layer, prop, value] of INSET_DARK) {
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		if (map.getLayer(layer)) map.setPaintProperty(layer, prop as any, value);
+	}
+	for (const [layer, size] of INSET_DARK_LABEL_SIZE) {
+		if (!map.getLayer(layer)) continue;
+		map.setLayoutProperty(layer, 'text-size', size);
+		map.setPaintProperty(layer, 'text-halo-width', 1.5);
 	}
 }
 

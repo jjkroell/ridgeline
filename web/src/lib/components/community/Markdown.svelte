@@ -31,7 +31,7 @@
 		if (!root) return;
 		const links = [...root.querySelectorAll<HTMLAnchorElement>('a[href^="/nodes/"]')].filter((a) => {
 			const k = a.getAttribute('href')!.slice(7);
-			return /^[0-9A-F]{2,63}$/.test(k);
+			return /^[0-9A-F]{2,64}$/.test(k);
 		});
 		if (!links.length) return;
 		nodes().then((list) => {

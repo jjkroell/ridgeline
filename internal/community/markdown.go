@@ -71,8 +71,9 @@ func nodeText(n ast.Node, src []byte) []byte {
 }
 
 var (
-	// [[node:ABCD1234]] — a node by public-key prefix (2+ hex digits).
-	nodeRef = regexp.MustCompile(`\[\[node:([0-9A-Fa-f]{2,64})\]\]`)
+	// [[node:ABCD1234]] — a node by public-key prefix (2+ hex digits). Spaces
+	// around the key are allowed ("[[node: ABCD]]" is an easy typo to make).
+	nodeRef = regexp.MustCompile(`\[\[\s*node\s*:\s*([0-9A-Fa-f]{2,64})\s*\]\]`)
 	// [[Page title]] or [[page-slug|shown text]] — a wiki link.
 	wikiRef = regexp.MustCompile(`\[\[([^\[\]|:]{1,100})(?:\|([^\[\]]{1,100}))?\]\]`)
 	// External links get rel="nofollow ugc noopener" (user content).

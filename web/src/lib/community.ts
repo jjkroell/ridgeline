@@ -158,7 +158,7 @@ export const wiki = {
       `/api/community/wiki/${enc(slug)}/history`,
     ),
   revision: (slug: string, rev: number) =>
-    cget<{ revision: WikiRevision; html: string; author: Author }>(
+    cget<{ revision: Omit<WikiRevision, "author">; html: string; author: Author }>(
       `/api/community/wiki/${enc(slug)}/rev/${rev}`,
     ),
   revert: (csrf: string, slug: string, rev: number) =>

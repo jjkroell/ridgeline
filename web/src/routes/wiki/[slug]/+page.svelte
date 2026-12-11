@@ -10,7 +10,7 @@
 	import { auth } from '$lib/auth.svelte';
 	import { confirmer } from '$lib/confirm.svelte';
 	import { ago } from '$lib/format';
-	import { CommunityError, wiki, type WikiPage, type WikiRevision } from '$lib/community';
+	import { CommunityError, wiki, type Author, type WikiPage, type WikiRevision } from '$lib/community';
 
 	const slug = $derived(page.params.slug ?? '');
 	const editing = $derived(page.url.searchParams.has('edit'));
@@ -23,7 +23,7 @@
 	let err = $state('');
 
 	let history = $state<WikiRevision[]>([]);
-	let oldRev = $state<{ revision: WikiRevision; html: string } | null>(null);
+	let oldRev = $state<{ revision: Omit<WikiRevision, 'author'>; html: string; author: Author } | null>(null);
 
 	// Editor state.
 	let title = $state('');
@@ -189,7 +189,7 @@
 	{:else if doc}
 		{#if revParam > 0}
 			<div class="border-amber/40 bg-amber/10 text-fg-dim mb-4 rounded-[var(--radius)] border px-4 py-2.5 text-sm">
-				You’re looking at revision {revParam}{oldRev ? ` by ${oldRev.revision.author.name}, ${ago(oldRev.revision.createdAt)}` : ''}.
+				You’re looking at revision {revParam}{oldRev ? ` by ${oldRev.author.name}, ${ago(oldRev.revision.createdAt)}` : ''}.
 				<a href="/wiki/{slug}" class="text-signal hover:underline">See the current version</a>
 				{#if doc.canEdit && revParam !== doc.rev}· <button onclick={() => revert(revParam)} class="text-signal hover:underline">Restore this one</button>{/if}
 			</div>

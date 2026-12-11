@@ -52,6 +52,9 @@ func TestRenderFeatures(t *testing.T) {
 			t.Errorf("missing %q in %s", want, out)
 		}
 	}
+	if out := Render("[[ node: 0e4cc2 ]] and [[node:  ABCD]]"); !strings.Contains(out, `href="/nodes/0E4CC2"`) || !strings.Contains(out, `href="/nodes/ABCD"`) {
+		t.Errorf("spaces around the key should still link: %s", out)
+	}
 	if n := CountExternalLinks("[a](https://a.example) www.b.example [[node:AB]] [[Home]]"); n != 2 {
 		t.Errorf("external links = %d, want 2", n)
 	}

@@ -582,8 +582,8 @@ const (
 // when the table is empty. Two ends of the rowid b-tree, so O(1) — as separate
 // subqueries because SQLite scans the whole table for MIN and MAX in one SELECT.
 func (s *Store) observationIDRange() (first, last int64, err error) {
-	err = s.db.QueryRow(`SELECT COALESCE((SELECT MIN(id) FROM observations), 0),
-		COALESCE((SELECT MAX(id) FROM observations), 0)`).Scan(&first, &last)
+	err = s.db.QueryRow(`SELECT COALESCE((SELECT MIN(id) FROM obs), 0),
+		COALESCE((SELECT MAX(id) FROM obs), 0)`).Scan(&first, &last)
 	return first, last, err
 }
 
@@ -708,7 +708,7 @@ func (s *Store) deleteObservations(ids []int64) (int64, error) {
 	defer tx.Rollback()
 	var deleted int64
 	for _, id := range ids {
-		r, err := tx.Exec(`DELETE FROM observations WHERE id = ?`, id)
+		r, err := tx.Exec(`DELETE FROM obs WHERE id = ?`, id)
 		if err != nil {
 			return 0, err
 		}

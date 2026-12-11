@@ -46,21 +46,7 @@ CREATE TABLE IF NOT EXISTS observers (
 	packet_count INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE TABLE IF NOT EXISTS observations (
-	id           INTEGER PRIMARY KEY AUTOINCREMENT,
-	message_hash TEXT NOT NULL,
-	raw_hex      TEXT NOT NULL,
-	route_type   TEXT NOT NULL,
-	payload_type TEXT NOT NULL,
-	path_hops    INTEGER NOT NULL DEFAULT 0,
-	observer_id  TEXT,
-	region       TEXT,
-	snr          REAL,
-	rssi         REAL,
-	received_at  TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_obs_hash ON observations(message_hash);
-CREATE INDEX IF NOT EXISTS idx_obs_received ON observations(received_at DESC);
+-- observations: compact layout + compatibility view, see obs_compact.go.
 
 -- observer_telemetry is an append-only time series of each observer's
 -- self-reported device telemetry. The observers row only keeps the LATEST
@@ -488,6 +474,10 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: schema: %w", err)
+	}
+	if err := ensureCompactObservations(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: %w", err)
 	}
 	// Lightweight migrations for databases created before a column existed.
 	// Errors are expected (and ignored) when the column is already present.
@@ -917,7 +907,7 @@ func (s *Store) Record(o Observation) error {
 	sosAlertNew := false
 	if sosAlert {
 		var one int
-		sosAlertNew = tx.QueryRow(`SELECT 1 FROM observations WHERE message_hash = ? LIMIT 1`,
+		sosAlertNew = tx.QueryRow(`SELECT 1 FROM obs WHERE message_hash = ? LIMIT 1`,
 			p.MessageHash).Scan(&one) == sql.ErrNoRows
 	}
 
@@ -925,15 +915,18 @@ func (s *Store) Record(o Observation) error {
 	if rawHex == "" {
 		rawHex = p.PayloadRaw
 	}
-	if _, err := tx.Exec(`
-		INSERT INTO observations
-			(message_hash, raw_hex, route_type, payload_type, path_hops,
-			 observer_id, region, snr, rssi, received_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?)`,
-		p.MessageHash, rawHex, p.RouteType.String(), p.PayloadType.String(),
-		p.PathHopCount, nullStr(o.ObserverID), nullStr(o.Region),
-		o.SNR, o.RSSI, ts,
-	); err != nil {
+	if err := insertCompactObs(tx, obsRow{
+		MessageHash: p.MessageHash,
+		RawHex:      rawHex,
+		RouteType:   p.RouteType.String(),
+		PayloadType: p.PayloadType.String(),
+		PathHops:    p.PathHopCount,
+		ObserverID:  o.ObserverID,
+		Region:      sql.NullString{String: o.Region, Valid: o.Region != ""},
+		SNR:         optF(o.SNR),
+		RSSI:        optF(o.RSSI),
+		ReceivedAt:  ts,
+	}); err != nil {
 		return fmt.Errorf("store: insert observation: %w", err)
 	}
 
@@ -1148,9 +1141,17 @@ func boolInt(b bool) int {
 // One full COUNT(*) (~1 s on prod): run at Open and once a day, never per request.
 func (s *Store) RecountObservations() error {
 	var n int64
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM observations`).Scan(&n); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM obs`).Scan(&n); err != nil {
 		return err
 	}
 	s.obsCount.Store(n)
 	return nil
+}
+
+// optF turns an optional float into a driver value (nil = NULL).
+func optF(f *float64) any {
+	if f == nil {
+		return nil
+	}
+	return *f
 }

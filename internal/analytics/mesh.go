@@ -476,7 +476,18 @@ func MeshSummary(st *store.Store, nodes []store.Node, sinceISO string, scanCap i
 		}
 		ranks = append(ranks, RelayRank{PublicKey: pk, Name: name, Role: n.Role, Relayed: len(hashes), AirtimeMs: air})
 	}
-	sort.Slice(ranks, func(i, j int) bool { return ranks[i].Relayed > ranks[j].Relayed })
+	// Ties break on airtime, then key: ranks come from a map (random order) and
+	// are cut to 15, so a tie at the cut-off otherwise picked at random.
+	sort.Slice(ranks, func(i, j int) bool {
+		a, b := ranks[i], ranks[j]
+		if a.Relayed != b.Relayed {
+			return a.Relayed > b.Relayed
+		}
+		if a.AirtimeMs != b.AirtimeMs {
+			return a.AirtimeMs > b.AirtimeMs
+		}
+		return a.PublicKey < b.PublicKey
+	})
 	if len(ranks) > 15 {
 		ranks = ranks[:15]
 	}

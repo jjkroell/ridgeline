@@ -111,7 +111,15 @@ func ObserverSummary(st *store.Store, nodes []store.Node, id, sinceISO string, s
 		n := byKey[nk]
 		out.Neighbors = append(out.Neighbors, DirectLink{Observer: id, NodeKey: nk, NodeName: displayName(n, nk), Role: n.Role, Count: c})
 	}
-	sort.Slice(out.Neighbors, func(i, j int) bool { return out.Neighbors[i].Count > out.Neighbors[j].Count })
+	// Ties break on the key so the list is the same on every computation (it is
+	// built from a map, whose order is random).
+	sort.Slice(out.Neighbors, func(i, j int) bool {
+		a, b := out.Neighbors[i], out.Neighbors[j]
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		return a.NodeKey < b.NodeKey
+	})
 
 	// Clock skew compares arrival times WITHIN each transmission, so only the
 	// transmissions this observer heard matter — fetched by hash (indexed), with

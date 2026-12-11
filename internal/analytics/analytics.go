@@ -491,7 +491,13 @@ func build(raws []store.RawObservation, nodes []store.Node, windowHours int, adv
 			}
 			d.Observers = append(d.Observers, os)
 		}
-		sort.Slice(d.Observers, func(i, j int) bool { return d.Observers[i].Count > d.Observers[j].Count })
+		sort.Slice(d.Observers, func(i, j int) bool {
+			a, b := d.Observers[i], d.Observers[j]
+			if a.Count != b.Count {
+				return a.Count > b.Count
+			}
+			return a.ID < b.ID
+		})
 	}
 
 	for pk := range relayCount {
@@ -519,7 +525,15 @@ func build(raws []store.RawObservation, nodes []store.Node, windowHours int, adv
 			}
 			d.Neighbors = append(d.Neighbors, NeighborStat{PublicKey: nb, Name: name, Role: n.Role, Count: cnt})
 		}
-		sort.Slice(d.Neighbors, func(i, j int) bool { return d.Neighbors[i].Count > d.Neighbors[j].Count })
+		// Ties break on the key: the list comes from a map (random order) and is
+		// cut to 12, so without it which tied neighbour shows was a coin toss.
+		sort.Slice(d.Neighbors, func(i, j int) bool {
+			a, b := d.Neighbors[i], d.Neighbors[j]
+			if a.Count != b.Count {
+				return a.Count > b.Count
+			}
+			return a.PublicKey < b.PublicKey
+		})
 		if len(d.Neighbors) > 12 {
 			d.Neighbors = d.Neighbors[:12]
 		}

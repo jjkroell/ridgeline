@@ -28,8 +28,8 @@ type Node struct {
 	// LastHeard is the latest advert or node-discover reply from this node (see
 	// the nodes.last_heard migration). Relays and observer reports are added on
 	// top by the API/UI, which hold those signals.
-	LastHeard string `json:"lastHeard,omitempty"`
-	AdvertCount int      `json:"advertCount"`
+	LastHeard   string `json:"lastHeard,omitempty"`
+	AdvertCount int    `json:"advertCount"`
 	// AdvertTxCount is the number of actual advert *transmissions* — re-flood and
 	// multi-observer copies of one advert collapsed by a 30s gap — vs AdvertCount
 	// which counts every observation.
@@ -997,8 +997,8 @@ func (s *Store) PruneObservationsBefore(ctx context.Context, cutoff string) (int
 			return total, nil
 		}
 		s.mu.Lock()
-		res, err := s.db.Exec(`DELETE FROM observations WHERE id IN (
-			SELECT id FROM observations WHERE received_at < ? ORDER BY received_at LIMIT ?)`,
+		res, err := s.db.Exec(`DELETE FROM obs WHERE id IN (
+			SELECT id FROM obs WHERE received_at < ? ORDER BY received_at LIMIT ?)`,
 			cutoff, pruneBatchSize)
 		s.mu.Unlock()
 		if err != nil {
@@ -1008,6 +1008,7 @@ func (s *Store) PruneObservationsBefore(ctx context.Context, cutoff string) (int
 		total += n
 		s.obsCount.Add(-n)
 		if n < pruneBatchSize {
+			s.gcPacketsAfterPrune(ctx)
 			return total, nil
 		}
 		select {
@@ -1055,7 +1056,7 @@ func (s *Store) RawAfterID(afterID int64, limit int) ([]RawRow, error) {
 // of the rowid b-tree, so O(1).
 func (s *Store) MaxObservationID() (int64, error) {
 	var id sql.NullInt64
-	if err := s.db.QueryRow(`SELECT MAX(id) FROM observations`).Scan(&id); err != nil {
+	if err := s.db.QueryRow(`SELECT MAX(id) FROM obs`).Scan(&id); err != nil {
 		return 0, err
 	}
 	return id.Int64, nil

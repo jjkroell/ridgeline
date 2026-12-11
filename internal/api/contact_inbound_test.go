@@ -163,3 +163,60 @@ func TestSetInboundValidates(t *testing.T) {
 		t.Error("valid settings refused")
 	}
 }
+
+// An admins-only wiki page is invisible to everyone else: page, history,
+// revisions, index, search, edits, revert — and can't be revived by them.
+func TestWikiAdminOnly(t *testing.T) {
+	st, base, _ := inboxEnv(t)
+	admin := newClient(t, base)
+	admin.do("POST", "/api/auth/register", map[string]string{"email": "admin@example.com", "password": "hunter2hunter2", "displayName": "ADMIN"}, false)
+	member := verifiedMember(t, st, base, "m@example.com", "VA7MEM")
+	anon := newClient(t, base)
+
+	if resp, _ := admin.do("PUT", "/api/community/wiki/inbox-howto", map[string]any{"title": "Inbox howto", "body": "secretword workflow", "baseRev": 0}, true); resp.StatusCode != 200 {
+		t.Fatalf("save = %d", resp.StatusCode)
+	}
+	if resp, _ := member.do("POST", "/api/community/wiki/inbox-howto/visibility", map[string]bool{"adminOnly": true}, true); resp.StatusCode != 403 {
+		t.Fatalf("member visibility = %d, want 403", resp.StatusCode)
+	}
+	if resp, _ := admin.do("POST", "/api/community/wiki/inbox-howto/visibility", map[string]bool{"adminOnly": true}, true); resp.StatusCode != 200 {
+		t.Fatalf("admin visibility = %d", resp.StatusCode)
+	}
+	for _, c := range []*authTestClient{member, anon} {
+		for _, path := range []string{"/api/community/wiki/inbox-howto", "/api/community/wiki/inbox-howto/history", "/api/community/wiki/inbox-howto/rev/1"} {
+			if resp, _ := c.do("GET", path, nil, false); resp.StatusCode != 404 {
+				t.Fatalf("GET %s = %d, want 404", path, resp.StatusCode)
+			}
+		}
+		_, list := c.do("GET", "/api/community/wiki", nil, false)
+		if n := len(list["pages"].([]any)); n != 0 {
+			t.Fatalf("index shows %d pages", n)
+		}
+		_, sr := c.do("GET", "/api/community/search?q=secretword", nil, false)
+		if n := len(sr["hits"].([]any)); n != 0 {
+			t.Fatalf("search found the page")
+		}
+	}
+	if resp, _ := member.do("PUT", "/api/community/wiki/inbox-howto", map[string]any{"title": "x", "body": "y", "baseRev": 1}, true); resp.StatusCode != 404 {
+		t.Fatalf("member edit = %d, want 404", resp.StatusCode)
+	}
+	if resp, _ := member.do("PUT", "/api/community/wiki/inbox-howto", map[string]any{"title": "x", "body": "y", "baseRev": 0}, true); resp.StatusCode != 404 {
+		t.Fatalf("member create-over = %d, want 404", resp.StatusCode)
+	}
+	if resp, _ := member.do("POST", "/api/community/wiki/inbox-howto/revert", map[string]int{"rev": 1}, true); resp.StatusCode != 404 {
+		t.Fatalf("member revert = %d, want 404", resp.StatusCode)
+	}
+	// Admin sees it, flagged; deleted, a member still can't bring it back.
+	_, pg := admin.do("GET", "/api/community/wiki/inbox-howto", nil, false)
+	if pg["adminOnly"] != true {
+		t.Fatalf("admin view %v", pg["adminOnly"])
+	}
+	_, sr := admin.do("GET", "/api/community/search?q=secretword", nil, false)
+	if len(sr["hits"].([]any)) != 1 {
+		t.Fatal("admin search misses the page")
+	}
+	admin.do("DELETE", "/api/community/wiki/inbox-howto", nil, true)
+	if resp, _ := member.do("PUT", "/api/community/wiki/inbox-howto", map[string]any{"title": "x", "body": "y", "baseRev": 0}, true); resp.StatusCode != 404 {
+		t.Fatalf("member revive deleted admin page = %d, want 404", resp.StatusCode)
+	}
+}

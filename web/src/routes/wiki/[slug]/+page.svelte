@@ -98,6 +98,19 @@
 		await wiki.lock(auth.csrf, slug, !doc.locked);
 		await load(slug);
 	}
+	async function toggleAdminOnly() {
+		if (!doc) return;
+		const hide = !doc.adminOnly;
+		const ok = await confirmer.ask({
+			title: hide ? 'Make this page admins-only?' : 'Make this page public?',
+			message: hide
+				? 'Only admins will see it: it disappears from the wiki index and search for everyone else, and its link shows “not found”.'
+				: 'Everyone will be able to read it, including visitors who aren’t signed in, and it will show in the wiki index and search.'
+		});
+		if (!ok) return;
+		await wiki.setAdminOnly(auth.csrf, slug, hide);
+		await load(slug);
+	}
 	async function remove() {
 		const ok = await confirmer.ask({
 			title: 'Delete this page?',
@@ -194,6 +207,11 @@
 				{#if doc.canEdit && revParam !== doc.rev}· <button onclick={() => revert(revParam)} class="text-signal hover:underline">Restore this one</button>{/if}
 			</div>
 		{/if}
+		{#if doc.adminOnly}
+			<div class="border-amber/40 bg-amber/5 text-amber mb-3 rounded-[var(--radius)] border px-4 py-2 text-xs font-600">
+				👁 Admins only — this page is hidden from members and visitors.
+			</div>
+		{/if}
 		<article class="panel border-line/60 rounded-[var(--radius)] border px-6 py-5">
 			{#if revParam > 0}
 				{#if oldRev}<Markdown html={oldRev.html} />{:else}<p class="text-fg-faint text-sm">Loading…</p>{/if}
@@ -204,11 +222,13 @@
 		<div class="text-fg-faint mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
 			<span title={when(doc.updatedAt)}>Last edited {ago(doc.updatedAt)} by {doc.updatedByAuthor.name}</span>
 			{#if doc.locked}<span title="Only admins can edit this page">🔒 Locked</span>{/if}
+			{#if doc.adminOnly}<span class="text-amber font-600" title="Only admins can see this page">👁 Admins only</span>{/if}
 			<span class="ml-auto flex gap-4">
 				{#if doc.canEdit}<a href="/wiki/{slug}?edit=1" class="text-signal font-600 hover:underline">Edit</a>{/if}
 				<a href="/wiki/{slug}?history=1" class="hover:text-fg">History ({doc.rev})</a>
 				{#if auth.isAdmin}
 					<button onclick={toggleLock} class="hover:text-fg">{doc.locked ? 'Unlock' : 'Lock'}</button>
+					<button onclick={toggleAdminOnly} class="hover:text-fg">{doc.adminOnly ? 'Make public' : 'Admins only'}</button>
 					<button onclick={remove} class="hover:text-coral">Delete</button>
 				{/if}
 			</span>

@@ -128,6 +128,7 @@
 					<li class="flex items-baseline gap-2">
 						<a href="/wiki/{p.slug}" class="text-fg-dim hover:text-signal truncate">{p.title}</a>
 						{#if p.locked}<span class="text-fg-faint text-[0.65rem]" title="Only admins can edit">🔒</span>{/if}
+						{#if p.adminOnly}<span class="bg-amber/15 text-amber rounded-full px-1.5 py-0.5 text-[0.6rem] font-600" title="Only admins can see this page">Admins only</span>{/if}
 						<span class="text-fg-faint ml-auto shrink-0 text-[0.68rem]">{ago(p.updatedAt)}</span>
 					</li>
 				{/each}

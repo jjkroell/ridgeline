@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS wiki_pages (
 	body        TEXT NOT NULL,
 	rev         INTEGER NOT NULL DEFAULT 1,   -- current revision number
 	locked      INTEGER NOT NULL DEFAULT 0,   -- only admins may edit
+	admin_only  INTEGER NOT NULL DEFAULT 0,   -- only admins may see it at all
 	deleted     INTEGER NOT NULL DEFAULT 0,   -- admin removed; history kept
 	created_by  INTEGER NOT NULL,
 	created_at  TEXT NOT NULL,
@@ -175,6 +176,7 @@ func Open(path string) (*Store, error) {
 		{"forum_categories", "private", "INTEGER NOT NULL DEFAULT 0"},
 		{"forum_posts", "kind", "TEXT NOT NULL DEFAULT ''"},
 		{"contact_messages", "user_id", "INTEGER NOT NULL DEFAULT 0"},
+		{"wiki_pages", "admin_only", "INTEGER NOT NULL DEFAULT 0"},
 		{"contact_messages", "reply_token", "TEXT"},
 		{"contact_messages", "last_inbound_at", "TEXT"},
 		{"contact_messages", "waiting", "INTEGER NOT NULL DEFAULT 0"},
@@ -233,6 +235,7 @@ type Page struct {
 	Body      string `json:"body"`
 	Rev       int    `json:"rev"`
 	Locked    bool   `json:"locked"`
+	AdminOnly bool   `json:"adminOnly"` // hidden from everyone but admins
 	CreatedBy int64  `json:"createdBy"`
 	CreatedAt string `json:"createdAt"`
 	UpdatedBy int64  `json:"updatedBy"`
@@ -245,6 +248,7 @@ type PageSummary struct {
 	Title     string `json:"title"`
 	Rev       int    `json:"rev"`
 	Locked    bool   `json:"locked"`
+	AdminOnly bool   `json:"adminOnly"`
 	UpdatedBy int64  `json:"updatedBy"`
 	UpdatedAt string `json:"updatedAt"`
 }
@@ -259,10 +263,10 @@ type Revision struct {
 	CreatedAt string `json:"createdAt"`
 }
 
-// Pages lists every live page, most recently changed first.
-func (s *Store) Pages() ([]PageSummary, error) {
-	rows, err := s.db.Query(`SELECT slug, title, rev, locked, updated_by, updated_at
-		FROM wiki_pages WHERE deleted = 0 ORDER BY updated_at DESC`)
+// Pages lists every live page the viewer may see, most recently changed first.
+func (s *Store) Pages(isAdmin bool) ([]PageSummary, error) {
+	rows, err := s.db.Query(`SELECT slug, title, rev, locked, admin_only, updated_by, updated_at
+		FROM wiki_pages WHERE deleted = 0 AND (admin_only = 0 OR ?) ORDER BY updated_at DESC`, isAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +274,7 @@ func (s *Store) Pages() ([]PageSummary, error) {
 	out := []PageSummary{}
 	for rows.Next() {
 		var p PageSummary
-		if err := rows.Scan(&p.Slug, &p.Title, &p.Rev, &p.Locked, &p.UpdatedBy, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.Slug, &p.Title, &p.Rev, &p.Locked, &p.AdminOnly, &p.UpdatedBy, &p.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -278,12 +282,13 @@ func (s *Store) Pages() ([]PageSummary, error) {
 	return out, rows.Err()
 }
 
-// Page returns a live page by slug.
+// Page returns a live page by slug. Callers check AdminOnly against the
+// viewer (the API does, for every wiki route).
 func (s *Store) Page(slug string) (Page, error) {
 	var p Page
-	err := s.db.QueryRow(`SELECT slug, title, body, rev, locked, created_by, created_at, updated_by, updated_at
+	err := s.db.QueryRow(`SELECT slug, title, body, rev, locked, admin_only, created_by, created_at, updated_by, updated_at
 		FROM wiki_pages WHERE slug = ? AND deleted = 0`, slug).
-		Scan(&p.Slug, &p.Title, &p.Body, &p.Rev, &p.Locked, &p.CreatedBy, &p.CreatedAt, &p.UpdatedBy, &p.UpdatedAt)
+		Scan(&p.Slug, &p.Title, &p.Body, &p.Rev, &p.Locked, &p.AdminOnly, &p.CreatedBy, &p.CreatedAt, &p.UpdatedBy, &p.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Page{}, ErrNotFound
 	}
@@ -304,8 +309,8 @@ func (s *Store) SavePage(slug, title, body, summary string, userID int64, isAdmi
 	t := now()
 	var id int64
 	var rev int
-	var locked, deleted bool
-	err = tx.QueryRow(`SELECT id, rev, locked, deleted FROM wiki_pages WHERE slug = ?`, slug).Scan(&id, &rev, &locked, &deleted)
+	var locked, deleted, adminOnly bool
+	err = tx.QueryRow(`SELECT id, rev, locked, deleted, admin_only FROM wiki_pages WHERE slug = ?`, slug).Scan(&id, &rev, &locked, &deleted, &adminOnly)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if baseRev != 0 {
@@ -321,6 +326,11 @@ func (s *Store) SavePage(slug, title, body, summary string, userID int64, isAdmi
 	case err != nil:
 		return Page{}, err
 	default:
+		// An admins-only page doesn't exist for anyone else — not even to
+		// bring back after it was deleted.
+		if adminOnly && !isAdmin {
+			return Page{}, ErrNotFound
+		}
 		if locked && !isAdmin {
 			return Page{}, ErrLocked
 		}
@@ -394,6 +404,11 @@ func (s *Store) RevertPage(slug string, toRev int, userID int64, isAdmin bool) (
 		return Page{}, err
 	}
 	return s.SavePage(slug, old.Title, old.Body, fmt.Sprintf("Reverted to revision %d", toRev), userID, isAdmin, cur.Rev)
+}
+
+// SetPageAdminOnly hides a page from everyone but admins, or shows it again.
+func (s *Store) SetPageAdminOnly(slug string, adminOnly bool) error {
+	return s.affectOne(`UPDATE wiki_pages SET admin_only = ? WHERE slug = ? AND deleted = 0`, adminOnly, slug)
 }
 
 // SetPageLocked locks or unlocks a page (admin).
@@ -890,8 +905,8 @@ func (s *Store) Search(q string, isAdmin bool, limit int) ([]SearchHit, error) {
 		postArgs = append(postArgs, pat, pat)
 	}
 	out := []SearchHit{}
-	rows, err := s.db.Query(`SELECT slug, title, body, updated_at FROM wiki_pages WHERE deleted = 0 AND `+
-		strings.Join(wikiWhere, " AND ")+` ORDER BY updated_at DESC LIMIT ?`, append(wikiArgs, limit)...)
+	rows, err := s.db.Query(`SELECT slug, title, body, updated_at FROM wiki_pages WHERE deleted = 0 AND (admin_only = 0 OR ?) AND `+
+		strings.Join(wikiWhere, " AND ")+` ORDER BY updated_at DESC LIMIT ?`, append(append([]any{isAdmin}, wikiArgs...), limit)...)
 	if err != nil {
 		return nil, err
 	}

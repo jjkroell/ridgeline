@@ -15,6 +15,8 @@ export interface WikiPage {
   html: string;
   rev: number;
   locked: boolean;
+  /** Hidden from everyone but admins. */
+  adminOnly: boolean;
   createdAt: string;
   updatedAt: string;
   createdByAuthor: Author;
@@ -27,6 +29,7 @@ export interface WikiSummary {
   title: string;
   rev: number;
   locked: boolean;
+  adminOnly: boolean;
   updatedAt: string;
   updatedByAuthor: Author;
 }
@@ -193,6 +196,10 @@ export const wiki = {
   lock: (csrf: string, slug: string, locked: boolean) =>
     mutate<Ok>(`/api/community/wiki/${enc(slug)}/lock`, "POST", csrf, {
       locked,
+    }),
+  setAdminOnly: (csrf: string, slug: string, adminOnly: boolean) =>
+    mutate<Ok>(`/api/community/wiki/${enc(slug)}/visibility`, "POST", csrf, {
+      adminOnly,
     }),
   remove: (csrf: string, slug: string) =>
     mutate<Ok>(`/api/community/wiki/${enc(slug)}`, "DELETE", csrf),

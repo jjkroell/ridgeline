@@ -117,6 +117,7 @@ func (s *Server) registerCommunity(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/community/wiki/{slug}/rev/{rev}", s.wikiRevision)
 	mux.HandleFunc("POST /api/community/wiki/{slug}/revert", s.requireUser(s.wikiRevert))
 	mux.HandleFunc("POST /api/community/wiki/{slug}/lock", s.requireAdminUser(s.wikiLock))
+	mux.HandleFunc("POST /api/community/wiki/{slug}/visibility", s.requireAdminUser(s.wikiVisibility))
 	mux.HandleFunc("POST /api/community/preview", s.requireUser(s.communityPreview))
 
 	mux.HandleFunc("GET /api/community/forum", s.forumIndex)
@@ -257,8 +258,9 @@ type wikiPageView struct {
 	CanEdit   bool   `json:"canEdit"`
 }
 
-func (s *Server) wikiList(w http.ResponseWriter, _ *http.Request) {
-	pages, err := s.community.Pages()
+func (s *Server) wikiList(w http.ResponseWriter, r *http.Request) {
+	u, _ := s.viewer(r)
+	pages, err := s.community.Pages(u.IsAdmin)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -290,7 +292,7 @@ func (s *Server) pageView(p community.Page, u store.User, signedIn bool) wikiPag
 
 func (s *Server) wikiGet(w http.ResponseWriter, r *http.Request) {
 	slug, ok := wikiSlug(w, r)
-	if !ok {
+	if !ok || !s.wikiVisible(w, r, slug) {
 		return
 	}
 	p, err := s.community.Page(slug)
@@ -302,9 +304,24 @@ func (s *Server) wikiGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.pageView(p, u, signedIn))
 }
 
+// wikiVisible answers 404 — exactly as for a page that doesn't exist — when
+// the page is admins-only and the viewer isn't an admin. Every route that
+// reads or writes a page by slug goes through it.
+func (s *Server) wikiVisible(w http.ResponseWriter, r *http.Request, slug string) bool {
+	p, err := s.community.Page(slug)
+	if err != nil || !p.AdminOnly {
+		return true // missing pages are the route's own business (404 or create)
+	}
+	if u, ok := s.viewer(r); ok && u.IsAdmin {
+		return true
+	}
+	writeErr(w, http.StatusNotFound, "not found")
+	return false
+}
+
 func (s *Server) wikiSave(w http.ResponseWriter, r *http.Request, u store.User) {
 	slug, ok := wikiSlug(w, r)
-	if !ok || !canPost(w, u) {
+	if !ok || !s.wikiVisible(w, r, slug) || !canPost(w, u) {
 		return
 	}
 	var req struct {
@@ -339,7 +356,7 @@ func (s *Server) wikiSave(w http.ResponseWriter, r *http.Request, u store.User) 
 
 func (s *Server) wikiHistory(w http.ResponseWriter, r *http.Request) {
 	slug, ok := wikiSlug(w, r)
-	if !ok {
+	if !ok || !s.wikiVisible(w, r, slug) {
 		return
 	}
 	revs, err := s.community.History(slug)
@@ -365,7 +382,7 @@ func (s *Server) wikiHistory(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) wikiRevision(w http.ResponseWriter, r *http.Request) {
 	slug, ok := wikiSlug(w, r)
-	if !ok {
+	if !ok || !s.wikiVisible(w, r, slug) {
 		return
 	}
 	n, err := strconv.Atoi(r.PathValue("rev"))
@@ -385,7 +402,7 @@ func (s *Server) wikiRevision(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) wikiRevert(w http.ResponseWriter, r *http.Request, u store.User) {
 	slug, ok := wikiSlug(w, r)
-	if !ok || !canPost(w, u) {
+	if !ok || !s.wikiVisible(w, r, slug) || !canPost(w, u) {
 		return
 	}
 	var req struct {
@@ -419,6 +436,26 @@ func (s *Server) wikiLock(w http.ResponseWriter, r *http.Request, u store.User) 
 		return
 	}
 	s.log.Info("wiki page lock", "slug", slug, "locked", req.Locked, "admin", u.ID)
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// wikiVisibility makes a page admins-only, or public again (admin).
+func (s *Server) wikiVisibility(w http.ResponseWriter, r *http.Request, u store.User) {
+	slug, ok := wikiSlug(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		AdminOnly bool `json:"adminOnly"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if err := s.community.SetPageAdminOnly(slug, req.AdminOnly); err != nil {
+		s.communityErr(w, err)
+		return
+	}
+	s.log.Info("wiki page visibility", "slug", slug, "adminOnly", req.AdminOnly, "admin", u.ID)
 	writeJSON(w, map[string]bool{"ok": true})
 }
 

@@ -15,6 +15,8 @@ class Env {
 	/** The admin's emergency-channel switch: on = #mayday's alerts, roster,
 	 *  guide and permanent channel are live. Off (the default) hides them all. */
 	emergency = $state(false);
+	/** The wiki and forum are enabled on this server (config communityDbPath). */
+	community = $state(false);
 	/** /api/health has answered (or failed): `season` is final for this load. */
 	loaded = $state(false);
 	#started = false;
@@ -30,6 +32,7 @@ class Env {
 				this.meshRadio = typeof j.meshRadio === 'string' ? j.meshRadio : '';
 				this.season = typeof j.season === 'string' && j.season ? j.season : null;
 				this.emergency = typeof j.emergency === 'string' && j.emergency !== '';
+				this.community = j.community === 'on';
 			}
 		} catch {
 			// Health unreachable — assume a normal instance; never show the banner

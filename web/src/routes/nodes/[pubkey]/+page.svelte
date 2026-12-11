@@ -11,6 +11,8 @@
 	import FavoriteStar from '$lib/components/FavoriteStar.svelte';
 	import NodeDetail from '$lib/components/NodeDetail.svelte';
 	import ObserverBadge from '$lib/components/ObserverBadge.svelte';
+	import NodeDiscussion from '$lib/components/community/NodeDiscussion.svelte';
+	import { env } from '$lib/env.svelte';
 
 	const pubkey = $derived(page.params.pubkey ?? '');
 	let allNodes = $state<Node[]>([]);
@@ -46,5 +48,8 @@
 		<div class="panel px-5 py-6"><Skeleton variant="detail" rows={4} /></div>
 	{:else}
 		<NodeDetail {pubkey} nodes={allNodes} />
+		{#if env.community}
+			<div class="mt-6"><NodeDiscussion {pubkey} /></div>
+		{/if}
 	{/if}
 </div>

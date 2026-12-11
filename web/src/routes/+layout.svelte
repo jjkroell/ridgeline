@@ -162,13 +162,18 @@
 		{ href: '/topology', label: 'Topology', icon: 'graph' },
 		{ href: '/identity', label: 'Identity', icon: 'key' },
 		{ href: '/observers', label: 'Observers', icon: 'eye' },
+		{ href: '/wiki', label: 'Wiki', icon: 'book', community: true },
+		{ href: '/forum', label: 'Forum', icon: 'chat', community: true },
 		{ href: '/settings', label: 'Settings', icon: 'sliders' },
 		{ href: '/contact', label: 'Contact us', icon: 'mail' },
 		{ href: '/admin', label: 'Admin', icon: 'shield', adminOnly: true }
 	];
 	// The Admin console is only reachable by admin accounts, so hide its nav link
 	// from everyone else.
-	const nav = $derived(navItems.filter((item) => !item.adminOnly || auth.isAdmin));
+	// Wiki + Forum appear only on servers that enable them (/api/health).
+	const nav = $derived(
+		navItems.filter((item) => (!item.adminOnly || auth.isAdmin) && (!item.community || env.community))
+	);
 
 	let palette = $state<CommandPalette>();
 	const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -195,6 +200,8 @@
 
 	const icons: Record<string, string> = {
 		grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+		book: 'M4 4.5A1.5 1.5 0 015.5 3H20v15H5.5A1.5 1.5 0 004 19.5zM4 19.5A1.5 1.5 0 005.5 21H20M8 7h8M8 11h6',
+		chat: 'M21 12a8 8 0 01-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1121 12zM8.5 10.5h7M8.5 13.5h4.5',
 		node: 'M12 2v6m0 8v6M2 12h6m8 0h6M12 8a4 4 0 100 8 4 4 0 000-8z',
 		pulse: 'M2 12h4l3 8 4-16 3 8h6',
 		map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14',

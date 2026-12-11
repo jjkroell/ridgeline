@@ -96,6 +96,24 @@ func TestVerifyObserverToken(t *testing.T) {
 		}
 	})
 
+	t.Run("accepts any listed audience, refuses others", func(t *testing.T) {
+		both := []string{aud, "mqtt2.meshbc.ca"}
+		for _, a := range []string{aud, "mqtt2.meshbc.ca", "MQTT2.MeshBC.ca"} {
+			tok := mintToken(t, priv, payloadFor(pubHex, a, 1755086400))
+			if _, err := VerifyObserverTokenFor(user, tok, both, now); err != nil {
+				t.Errorf("audience %q: want valid, got %v", a, err)
+			}
+		}
+		tok := mintToken(t, priv, payloadFor(pubHex, "mqtt-us-v1.letsmesh.net", 1755086400))
+		if _, err := VerifyObserverTokenFor(user, tok, both, now); err == nil {
+			t.Error("want error for an unlisted audience, got nil")
+		}
+		empty := mintToken(t, priv, payloadFor(pubHex, "", 1755086400))
+		if _, err := VerifyObserverTokenFor(user, empty, []string{aud, ""}, now); err == nil {
+			t.Error("an empty entry in the list must not accept an empty aud claim")
+		}
+	})
+
 	t.Run("rejects an expired token but allows clock leeway", func(t *testing.T) {
 		expired := mintToken(t, priv, payloadFor(pubHex, aud, now.Add(-time.Hour).Unix()))
 		if _, err := VerifyObserverToken(user, expired, aud, now); err == nil {

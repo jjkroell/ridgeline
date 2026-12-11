@@ -56,6 +56,17 @@ type ObserverClaims struct {
 // Drop either one and a node can publish under another observer's identity,
 // which is exactly what this is meant to prevent.
 func VerifyObserverToken(username, token, wantAudience string, now time.Time) (ObserverClaims, error) {
+	var want []string
+	if wantAudience != "" {
+		want = []string{wantAudience}
+	}
+	return VerifyObserverTokenFor(username, token, want, now)
+}
+
+// VerifyObserverTokenFor is VerifyObserverToken for a broker reachable under
+// several hostnames: the token's audience must equal one of wantAudiences
+// (case-insensitively). An empty list skips the audience check.
+func VerifyObserverTokenFor(username, token string, wantAudiences []string, now time.Time) (ObserverClaims, error) {
 	var c ObserverClaims
 
 	parts := strings.Split(token, ".")
@@ -116,7 +127,7 @@ func VerifyObserverToken(username, token, wantAudience string, now time.Time) (O
 	}
 
 	// A token minted for another broker must not be replayable here.
-	if wantAudience != "" && !strings.EqualFold(c.Audience, wantAudience) {
+	if len(wantAudiences) > 0 && !audienceIn(c.Audience, wantAudiences) {
 		return c, fmt.Errorf("wrong audience %q", c.Audience)
 	}
 
@@ -130,6 +141,15 @@ func VerifyObserverToken(username, token, wantAudience string, now time.Time) (O
 
 	c.PublicKey = strings.ToUpper(c.PublicKey)
 	return c, nil
+}
+
+func audienceIn(aud string, want []string) bool {
+	for _, w := range want {
+		if w != "" && strings.EqualFold(aud, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // AuthorizeObserverTopic reports whether a client authenticated as pubkey may

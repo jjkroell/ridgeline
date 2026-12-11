@@ -158,6 +158,10 @@ type MQTTAuth struct {
 	// `set mqttN.audience`, and must equal their token's "aud" claim exactly.
 	// Empty disables observer authentication.
 	Audience string `json:"audience"`
+	// ExtraAudiences are other hostnames the same broker answers on, accepted
+	// alongside Audience — e.g. both the old and new domain during a move.
+	// Audience remains the one new observers are told to use.
+	ExtraAudiences []string `json:"extraAudiences,omitempty"`
 	// ConsumerUsername/Password is ridgelined's own ingest login on the
 	// authenticated broker, which allows anonymous connections from nobody.
 	// This is not an observer: it proves no node identity and is granted

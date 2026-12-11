@@ -138,6 +138,15 @@ type Email struct {
 	// endpoint entirely. Separate from ReplyTo and From on purpose: those are
 	// what recipients see on outbound mail, this is an inbox that receives.
 	ContactTo string `json:"contactTo"`
+	// Replies by email to the contact inbox (needs the forum on). Each "Reply
+	// to sender" email gets Reply-To c-<code>@InboundDomain; the provider
+	// (Brevo inbound parsing: MX for this domain → Brevo) POSTs what arrives
+	// to /api/community/inbound/<InboundSecret>, and it's filed in the thread.
+	// Both empty = off: replies go to ContactTo as before. The domain must not
+	// be the one mail is sent from. The secret is the webhook's only
+	// credential (Brevo doesn't sign inbound posts): 32+ random characters.
+	InboundDomain string `json:"inboundDomain"`
+	InboundSecret string `json:"inboundSecret"`
 }
 
 // Enabled reports whether outbound email is fully configured. Requiring the

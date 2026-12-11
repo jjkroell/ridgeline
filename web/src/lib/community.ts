@@ -79,7 +79,7 @@ export interface Post {
   /** '' visible, 'author' deleted by its author, 'moderator' removed. */
   hidden?: string;
   /** '' a post; 'contact' the visitor's message; 'reply' emailed to them. */
-  kind?: "" | "contact" | "reply";
+  kind?: "" | "contact" | "reply" | "inbound";
   author: Author;
   mine: boolean;
   canHide: boolean;
@@ -95,6 +95,9 @@ export interface ContactInfo {
   replies: number;
   /** The sender's account, when they were signed in. */
   userId?: number;
+  /** They emailed back since our last reply. */
+  waiting?: boolean;
+  lastInboundAt?: string;
 }
 
 export interface ThreadPage {

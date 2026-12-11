@@ -8,7 +8,9 @@
 package community
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/base32"
 	"errors"
 	"fmt"
 	"strings"
@@ -82,7 +84,7 @@ CREATE TABLE IF NOT EXISTS forum_posts (
 	created_at  TEXT NOT NULL,
 	edited_at   TEXT,
 	hidden      TEXT NOT NULL DEFAULT '',   -- '' visible, 'author' deleted by author, 'moderator' removed
-	kind        TEXT NOT NULL DEFAULT ''    -- '' post, 'contact' visitor's message, 'reply' emailed to the visitor
+	kind        TEXT NOT NULL DEFAULT ''    -- '' post, 'contact' visitor's message, 'reply' emailed to the visitor, 'inbound' their emailed reply
 );
 CREATE INDEX IF NOT EXISTS idx_posts_thread ON forum_posts(thread_id, id);
 
@@ -94,7 +96,17 @@ CREATE TABLE IF NOT EXISTS contact_messages (
 	created_at  TEXT NOT NULL,
 	replied_at  TEXT,
 	replies     INTEGER NOT NULL DEFAULT 0,
-	user_id     INTEGER NOT NULL DEFAULT 0  -- the sender's account when signed in, else 0
+	user_id     INTEGER NOT NULL DEFAULT 0, -- the sender's account when signed in, else 0
+	reply_token TEXT,                       -- local part of this thread's reply address (made at first reply)
+	last_inbound_at TEXT,                   -- when the sender last emailed back
+	waiting     INTEGER NOT NULL DEFAULT 0  -- 1: they emailed back since our last reply
+);
+
+-- Inbound emails already filed, by Message-ID, so a webhook retry can't post twice.
+CREATE TABLE IF NOT EXISTS contact_inbound (
+	message_id  TEXT PRIMARY KEY,
+	thread_id   INTEGER NOT NULL,
+	received_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS forum_reports (
@@ -163,11 +175,19 @@ func Open(path string) (*Store, error) {
 		{"forum_categories", "private", "INTEGER NOT NULL DEFAULT 0"},
 		{"forum_posts", "kind", "TEXT NOT NULL DEFAULT ''"},
 		{"contact_messages", "user_id", "INTEGER NOT NULL DEFAULT 0"},
+		{"contact_messages", "reply_token", "TEXT"},
+		{"contact_messages", "last_inbound_at", "TEXT"},
+		{"contact_messages", "waiting", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		if err := addColumn(db, m.table, m.col, m.def); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("community: migrate %s.%s: %w", m.table, m.col, err)
 		}
+	}
+	// After the migrations: on an older database the column only exists now.
+	if _, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_token ON contact_messages(reply_token) WHERE reply_token IS NOT NULL`); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("community: index reply tokens: %w", err)
 	}
 	for i, c := range seedCategories {
 		if _, err := db.Exec(`INSERT OR IGNORE INTO forum_categories (slug, name, description, sort, admin_only, listed, private)
@@ -953,6 +973,10 @@ type ContactInfo struct {
 	RepliedAt string `json:"repliedAt,omitempty"`
 	Replies   int    `json:"replies"`
 	UserID    int64  `json:"userId,omitempty"` // sender's account, when they were signed in
+	// LastInboundAt: when they last emailed back; Waiting: since our last reply.
+	LastInboundAt string `json:"lastInboundAt,omitempty"`
+	Waiting       bool   `json:"waiting,omitempty"`
+	ReplyToken    string `json:"-"`
 }
 
 // CreateContactThread files a contact-form message as a thread in the inbox.
@@ -992,9 +1016,8 @@ func (s *Store) CreateContactThread(userID int64, name, email, title, body strin
 // Contact returns the sender of an inbox thread (ErrNotFound for any other thread).
 func (s *Store) Contact(threadID int64) (ContactInfo, error) {
 	var c ContactInfo
-	err := s.db.QueryRow(`SELECT thread_id, name, email, created_at, COALESCE(replied_at,''), replies, user_id
-		FROM contact_messages WHERE thread_id = ?`, threadID).
-		Scan(&c.ThreadID, &c.Name, &c.Email, &c.CreatedAt, &c.RepliedAt, &c.Replies, &c.UserID)
+	err := s.db.QueryRow(`SELECT `+contactCols+` FROM contact_messages WHERE thread_id = ?`, threadID).
+		Scan(&c.ThreadID, &c.Name, &c.Email, &c.CreatedAt, &c.RepliedAt, &c.Replies, &c.UserID, &c.LastInboundAt, &c.ReplyToken, &c.Waiting)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ContactInfo{}, ErrNotFound
 	}
@@ -1023,7 +1046,7 @@ func (s *Store) RecordContactReply(threadID, adminID int64, body string) (Post, 
 		t, adminID, threadID); err != nil {
 		return Post{}, err
 	}
-	if _, err := tx.Exec(`UPDATE contact_messages SET replied_at = ?, replies = replies + 1 WHERE thread_id = ?`, t, threadID); err != nil {
+	if _, err := tx.Exec(`UPDATE contact_messages SET replied_at = ?, replies = replies + 1, waiting = 0 WHERE thread_id = ?`, t, threadID); err != nil {
 		return Post{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -1032,11 +1055,105 @@ func (s *Store) RecordContactReply(threadID, adminID int64, body string) (Post, 
 	return s.Post(id)
 }
 
-// UnansweredContacts counts inbox messages nobody has replied to yet (hidden
-// threads — spam an admin dismissed — don't count).
+// UnansweredContacts counts inbox threads waiting on us: never answered, or the
+// sender emailed back since our last reply (hidden threads — spam an admin
+// dismissed — don't count).
 func (s *Store) UnansweredContacts() (int, error) {
 	var n int
 	err := s.db.QueryRow(`SELECT COUNT(*) FROM contact_messages m JOIN forum_threads t ON t.id = m.thread_id
-		WHERE m.replies = 0 AND t.hidden = 0`).Scan(&n)
+		WHERE (m.replies = 0 OR m.waiting = 1) AND t.hidden = 0`).Scan(&n)
 	return n, err
+}
+
+const contactCols = `thread_id, name, email, created_at, COALESCE(replied_at,''), replies, user_id,
+	COALESCE(last_inbound_at,''), COALESCE(reply_token,''), waiting`
+
+// ContactReplyToken returns the thread's reply-address code, making one the
+// first time. 80 random bits, lowercase base32: unguessable, and safe in an
+// email local part whatever the receiving side does with case.
+func (s *Store) ContactReplyToken(threadID int64) (string, error) {
+	c, err := s.Contact(threadID)
+	if err != nil {
+		return "", err
+	}
+	if c.ReplyToken != "" {
+		return c.ReplyToken, nil
+	}
+	b := make([]byte, 10)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	tok := strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))
+	if _, err := s.db.Exec(`UPDATE contact_messages SET reply_token = ? WHERE thread_id = ? AND reply_token IS NULL`, tok, threadID); err != nil {
+		return "", err
+	}
+	c, err = s.Contact(threadID) // another request may have set one first
+	return c.ReplyToken, err
+}
+
+// ContactByToken finds the thread a reply address belongs to.
+func (s *Store) ContactByToken(token string) (ContactInfo, error) {
+	var c ContactInfo
+	err := s.db.QueryRow(`SELECT `+contactCols+` FROM contact_messages WHERE reply_token = ?`, strings.ToLower(token)).
+		Scan(&c.ThreadID, &c.Name, &c.Email, &c.CreatedAt, &c.RepliedAt, &c.Replies, &c.UserID, &c.LastInboundAt, &c.ReplyToken, &c.Waiting)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ContactInfo{}, ErrNotFound
+	}
+	return c, err
+}
+
+// ErrDuplicate: this inbound email (same Message-ID) was already filed.
+var ErrDuplicate = errors.New("already filed")
+
+// MaxInboundPerThread caps emailed replies kept on one thread, so a reply
+// address that leaks into a mail loop or a spammer's list can't flood it.
+const MaxInboundPerThread = 50
+
+// RecordInbound files the sender's emailed reply in their thread, as their
+// post (their account when linked, else the guest name), and marks the thread
+// waiting on us. messageID de-duplicates webhook retries.
+func (s *Store) RecordInbound(threadID int64, messageID, body string) (Post, error) {
+	c, err := s.Contact(threadID)
+	if err != nil {
+		return Post{}, err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Post{}, err
+	}
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM contact_inbound WHERE thread_id = ?`, threadID).Scan(&n); err != nil {
+		return Post{}, err
+	}
+	if n >= MaxInboundPerThread {
+		return Post{}, ErrForbidden
+	}
+	t := now()
+	if messageID != "" {
+		res, err := tx.Exec(`INSERT OR IGNORE INTO contact_inbound (message_id, thread_id, received_at) VALUES (?,?,?)`, messageID, threadID, t)
+		if err != nil {
+			return Post{}, err
+		}
+		if k, _ := res.RowsAffected(); k == 0 {
+			return Post{}, ErrDuplicate
+		}
+	}
+	res, err := tx.Exec(`INSERT INTO forum_posts (thread_id, user_id, body, created_at, kind) VALUES (?,?,?,?,'inbound')`,
+		threadID, c.UserID, body, t)
+	if err != nil {
+		return Post{}, err
+	}
+	id, _ := res.LastInsertId()
+	if _, err := tx.Exec(`UPDATE forum_threads SET last_post_at = ?, last_post_user = ?, post_count = post_count + 1 WHERE id = ?`,
+		t, c.UserID, threadID); err != nil {
+		return Post{}, err
+	}
+	if _, err := tx.Exec(`UPDATE contact_messages SET last_inbound_at = ?, waiting = 1 WHERE thread_id = ?`, t, threadID); err != nil {
+		return Post{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Post{}, err
+	}
+	return s.Post(id)
 }

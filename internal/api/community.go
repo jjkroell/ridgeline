@@ -127,6 +127,7 @@ func (s *Server) registerCommunity(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/community/forum/t/{id}", s.requireUser(s.forumRenameThread))
 	mux.HandleFunc("POST /api/community/forum/t/{id}/mod", s.requireAdminUser(s.forumThreadMod))
 	mux.HandleFunc("POST /api/community/forum/t/{id}/reply-sender", s.requireAdminUser(s.forumReplySender))
+	mux.HandleFunc("POST /api/community/inbound/{secret}", s.inboundEmail)
 	mux.HandleFunc("PATCH /api/community/forum/p/{id}", s.requireUser(s.forumEditPost))
 	mux.HandleFunc("DELETE /api/community/forum/p/{id}", s.requireUser(s.forumDeletePost))
 	mux.HandleFunc("POST /api/community/forum/p/{id}/restore", s.requireAdminUser(s.forumRestorePost))

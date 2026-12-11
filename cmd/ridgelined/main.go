@@ -225,6 +225,9 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	// answering 503, which is the right default for an instance nobody has
 	// pointed at a mailbox.
 	apiServer.SetContactTo(cfg.Email.ContactTo)
+	if err := apiServer.SetInbound(cfg.Email.InboundDomain, cfg.Email.InboundSecret); err != nil {
+		log.Error("email replies to the contact inbox are off", "err", err)
+	}
 
 	// Per-node analytics snapshot, recomputed periodically over a rolling window.
 	engine := analytics.New(6)

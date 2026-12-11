@@ -18,8 +18,8 @@ import (
 // sees exactly what was sent and that it was answered.
 //
 // The visitor never gets an account and never sees the thread. Their replies
-// to our email go to the configured contact mailbox (Reply-To), not back into
-// the forum.
+// to our email come back into the thread when inbound email is set up (see
+// contact_inbound.go); otherwise they go to the contact mailbox.
 
 // contactToInbox files the message and tells the contact mailbox it arrived.
 func (s *Server) contactToInbox(w http.ResponseWriter, userID int64, name, email, message string) {
@@ -104,8 +104,17 @@ func (s *Server) forumReplySender(w http.ResponseWriter, r *http.Request, u stor
 	htmlBody := fmt.Sprintf(`%s<p>— %s, %s</p><hr><p style="color:#666">You wrote:</p><blockquote style="color:#666;white-space:pre-wrap">%s</blockquote>`,
 		community.Render(body), html.EscapeString(signer), html.EscapeString(site), html.EscapeString(original))
 	subject := "Re: your message to " + site
-	// Their reply goes to the team mailbox, not the unattended From address.
+	// Their reply comes back into this thread when inbound email is on;
+	// otherwise it goes to the team mailbox, not the unattended From address.
 	replyTo := s.contactTo
+	if s.inboundOn() {
+		tok, err := s.community.ContactReplyToken(id)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		replyTo = "c-" + tok + "@" + s.inboundDomain
+	}
 	if replyTo == "" {
 		s.mail.SendAsync("contact-reply", contact.Email, subject, text, htmlBody)
 	} else {

@@ -131,8 +131,12 @@
 				<!-- No address or mailto link here: answers go out through "Reply to
 				     sender" so they're kept in the thread for the other admins. -->
 				<span class="text-fg-faint text-xs">sent {ago(c.createdAt)} from the contact form</span>
-				<span class="ml-auto text-xs font-600 {c.replies ? 'text-signal' : 'text-amber'}">
-					{c.replies ? `Answered${c.replies > 1 ? ` (${c.replies} replies)` : ''} · ${ago(c.repliedAt)}` : 'Not answered yet'}
+				<span class="ml-auto text-xs font-600 {c.replies && !c.waiting ? 'text-signal' : 'text-amber'}">
+					{c.waiting
+						? `They replied ${ago(c.lastInboundAt)} · waiting on us`
+						: c.replies
+							? `Answered${c.replies > 1 ? ` (${c.replies} replies)` : ''} · ${ago(c.repliedAt)}`
+							: 'Not answered yet'}
 				</span>
 				{#if data.canReplySender}
 					<button

@@ -45,7 +45,7 @@
 
 <PageHeader eyebrow="Community" title="Forum" intro="Talk about the mesh: sites, hardware, planning, and help.">
 	{#if auth.isAdmin && unanswered > 0}
-		<a href="/forum/c/inbox" class="bg-amber/15 text-amber rounded-full px-2.5 py-1 text-xs font-600">{unanswered} unanswered contact{unanswered === 1 ? '' : 's'}</a>
+		<a href="/forum/c/inbox" class="bg-amber/15 text-amber rounded-full px-2.5 py-1 text-xs font-600">{unanswered} contact{unanswered === 1 ? '' : 's'} waiting on us</a>
 	{/if}
 	{#if auth.isAdmin && openReports > 0}
 		<a href="/forum/reports" class="bg-amber/15 text-amber rounded-full px-2.5 py-1 text-xs font-600">{openReports} open report{openReports === 1 ? '' : 's'}</a>
@@ -90,7 +90,7 @@
 								{c.name}
 								{#if c.private}
 									<span class="text-fg-faint ml-2 text-xs font-400">🔒 admins only</span>
-									{#if unanswered}<span class="bg-amber/15 text-amber ml-2 rounded-full px-2 py-0.5 text-xs font-600">{unanswered} unanswered</span>{/if}
+									{#if unanswered}<span class="bg-amber/15 text-amber ml-2 rounded-full px-2 py-0.5 text-xs font-600">{unanswered} waiting</span>{/if}
 								{:else if c.adminOnly}<span class="text-fg-faint ml-2 text-xs font-400">admins post</span>{/if}
 							</p>
 							<p class="text-fg-dim mt-0.5 text-sm">{c.description}</p>

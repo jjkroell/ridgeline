@@ -66,6 +66,8 @@ type Server struct {
 	// contactTo is the single mailbox the public contact form delivers to.
 	// Empty disables the endpoint; the submitter never chooses a recipient.
 	contactTo string
+	// Emailed replies to the contact inbox; both empty = off (see SetInbound).
+	inboundDomain, inboundSecret string
 	// Observer token auth for the JWT broker, and which observers have used it
 	// so far. Inert until SetMQTTAuth supplies an audience.
 	mqttAuth     MQTTAuthConfig

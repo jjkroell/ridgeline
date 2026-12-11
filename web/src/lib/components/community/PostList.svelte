@@ -81,7 +81,7 @@
 			id="post-{p.id}"
 			class="panel rounded-[var(--radius)] border px-4 py-3.5 {p.kind === 'reply'
 				? 'border-signal/50'
-				: p.kind === 'contact'
+				: p.kind === 'contact' || p.kind === 'inbound'
 					? 'border-amber/40'
 					: 'border-line/60'}"
 		>
@@ -96,6 +96,8 @@
 				{#if p.editedAt}<span class="text-fg-faint" title="Edited {when(p.editedAt)}">· edited</span>{/if}
 				{#if p.kind === 'contact'}
 					<span class="bg-amber/15 text-amber rounded-full px-2 py-0.5 text-[0.62rem] font-600">Contact form</span>
+				{:else if p.kind === 'inbound'}
+					<span class="bg-amber/15 text-amber rounded-full px-2 py-0.5 text-[0.62rem] font-600">✉ Their email reply</span>
 				{:else if p.kind === 'reply'}
 					<span class="bg-signal/15 text-signal rounded-full px-2 py-0.5 text-[0.62rem] font-600"
 						>✉ Emailed to {contactEmail ?? 'the sender'}</span

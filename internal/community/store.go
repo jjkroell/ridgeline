@@ -93,7 +93,8 @@ CREATE TABLE IF NOT EXISTS contact_messages (
 	email       TEXT NOT NULL,
 	created_at  TEXT NOT NULL,
 	replied_at  TEXT,
-	replies     INTEGER NOT NULL DEFAULT 0
+	replies     INTEGER NOT NULL DEFAULT 0,
+	user_id     INTEGER NOT NULL DEFAULT 0  -- the sender's account when signed in, else 0
 );
 
 CREATE TABLE IF NOT EXISTS forum_reports (
@@ -161,6 +162,7 @@ func Open(path string) (*Store, error) {
 	for _, m := range []struct{ table, col, def string }{
 		{"forum_categories", "private", "INTEGER NOT NULL DEFAULT 0"},
 		{"forum_posts", "kind", "TEXT NOT NULL DEFAULT ''"},
+		{"contact_messages", "user_id", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		if err := addColumn(db, m.table, m.col, m.def); err != nil {
 			db.Close()
@@ -950,12 +952,13 @@ type ContactInfo struct {
 	CreatedAt string `json:"createdAt"`
 	RepliedAt string `json:"repliedAt,omitempty"`
 	Replies   int    `json:"replies"`
+	UserID    int64  `json:"userId,omitempty"` // sender's account, when they were signed in
 }
 
 // CreateContactThread files a contact-form message as a thread in the inbox.
-// The visitor has no account, so the post's user id is 0 and the API shows the
-// name they gave.
-func (s *Store) CreateContactThread(name, email, title, body string) (Thread, error) {
+// userID is the sender's account when they were signed in; 0 for a visitor
+// without one, whom the API shows by the name they gave.
+func (s *Store) CreateContactThread(userID int64, name, email, title, body string) (Thread, error) {
 	cat, err := s.Category("inbox")
 	if err != nil {
 		return Thread{}, err
@@ -967,17 +970,17 @@ func (s *Store) CreateContactThread(name, email, title, body string) (Thread, er
 	defer tx.Rollback()
 	t := now()
 	res, err := tx.Exec(`INSERT INTO forum_threads (category_id, title, user_id, created_at, last_post_at, last_post_user, post_count)
-		VALUES (?,?,0,?,?,0,1)`, cat.ID, title, t, t)
+		VALUES (?,?,?,?,?,?,1)`, cat.ID, title, userID, t, t, userID)
 	if err != nil {
 		return Thread{}, err
 	}
 	id, _ := res.LastInsertId()
-	if _, err := tx.Exec(`INSERT INTO forum_posts (thread_id, user_id, body, created_at, kind) VALUES (?,0,?,?,'contact')`,
-		id, body, t); err != nil {
+	if _, err := tx.Exec(`INSERT INTO forum_posts (thread_id, user_id, body, created_at, kind) VALUES (?,?,?,?,'contact')`,
+		id, userID, body, t); err != nil {
 		return Thread{}, err
 	}
-	if _, err := tx.Exec(`INSERT INTO contact_messages (thread_id, name, email, created_at) VALUES (?,?,?,?)`,
-		id, name, email, t); err != nil {
+	if _, err := tx.Exec(`INSERT INTO contact_messages (thread_id, name, email, created_at, user_id) VALUES (?,?,?,?,?)`,
+		id, name, email, t, userID); err != nil {
 		return Thread{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -989,9 +992,9 @@ func (s *Store) CreateContactThread(name, email, title, body string) (Thread, er
 // Contact returns the sender of an inbox thread (ErrNotFound for any other thread).
 func (s *Store) Contact(threadID int64) (ContactInfo, error) {
 	var c ContactInfo
-	err := s.db.QueryRow(`SELECT thread_id, name, email, created_at, COALESCE(replied_at,''), replies
+	err := s.db.QueryRow(`SELECT thread_id, name, email, created_at, COALESCE(replied_at,''), replies, user_id
 		FROM contact_messages WHERE thread_id = ?`, threadID).
-		Scan(&c.ThreadID, &c.Name, &c.Email, &c.CreatedAt, &c.RepliedAt, &c.Replies)
+		Scan(&c.ThreadID, &c.Name, &c.Email, &c.CreatedAt, &c.RepliedAt, &c.Replies, &c.UserID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ContactInfo{}, ErrNotFound
 	}

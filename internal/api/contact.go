@@ -94,7 +94,17 @@ func (s *Server) contact(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if s.community != nil {
-		s.contactToInbox(w, req.Name, addr.Address, req.Message)
+		// A signed-in member's message is linked to their account. Only with
+		// the session's CSRF token: the cookie alone would let another site
+		// post a message under someone's name.
+		var userID int64
+		if u, sess, ok := s.currentUser(r); ok && csrfOK(r, sess) {
+			userID = u.ID
+			if req.Name == "" {
+				req.Name = u.DisplayName
+			}
+		}
+		s.contactToInbox(w, userID, req.Name, addr.Address, req.Message)
 		return
 	}
 

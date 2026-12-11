@@ -13,6 +13,106 @@ import (
 	"github.com/jjkroell/ridgeline/internal/store"
 )
 
+// inboxEnv: forum on, a capturing mailer, a contact mailbox.
+func inboxEnv(t *testing.T) (*store.Store, string, *fakeMailer) {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "api.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs, err := community.Open(filepath.Join(t.TempDir(), "community.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(st, slog.New(slog.NewTextHandler(io.Discard, nil)), "test", "")
+	fm := &fakeMailer{base: "https://ridgeline.example"}
+	srv.SetMailer(fm)
+	srv.SetContactTo("team@example.org")
+	srv.SetCommunity(cs)
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(func() { ts.Close(); st.Close(); cs.Close() })
+	return st, ts.URL, fm
+}
+
+// verifiedMember registers an account and confirms it (mail is on, so
+// registration alone leaves it unverified and signed out).
+func verifiedMember(t *testing.T, st *store.Store, base, email, name string) *authTestClient {
+	t.Helper()
+	c := newClient(t, base)
+	c.do("POST", "/api/auth/register", map[string]string{"email": email, "password": "hunter2hunter2", "displayName": name}, false)
+	if u, ok, _ := st.GetUserByEmail(email); ok {
+		_ = st.MarkEmailVerified(u.ID)
+	}
+	c.do("POST", "/api/auth/login", map[string]string{"email": email, "password": "hunter2hunter2"}, false)
+	return c
+}
+
+func TestContactLinksSignedInMember(t *testing.T) {
+	st, base, _ := inboxEnv(t)
+	admin := newClient(t, base)
+	admin.do("POST", "/api/auth/register", map[string]string{"email": "admin@example.com", "password": "hunter2hunter2", "displayName": "ADMIN"}, false)
+	member := verifiedMember(t, st, base, "m@example.com", "VA7MEM")
+
+	// With the session's CSRF token: linked to the account, name filled in.
+	if resp, _ := member.do("POST", "/api/contact", map[string]string{"email": "m@example.com", "message": "signed in"}, true); resp.StatusCode != 200 {
+		t.Fatalf("contact = %d", resp.StatusCode)
+	}
+	// Cookie but no token (what a cross-site form would send): filed as a guest.
+	if resp, _ := member.do("POST", "/api/contact", map[string]string{"name": "Someone", "email": "x@example.com", "message": "no token"}, false); resp.StatusCode != 200 {
+		t.Fatalf("contact = %d", resp.StatusCode)
+	}
+	_, cat := admin.do("GET", "/api/community/forum/c/inbox", nil, false)
+	byBody := map[string]map[string]any{}
+	for _, th := range cat["threads"].([]any) {
+		tm := th.(map[string]any)
+		_, tv := admin.do("GET", "/api/community/forum/t/"+strconv.Itoa(int(tm["id"].(float64))), nil, false)
+		first := tv["posts"].([]any)[0].(map[string]any)
+		byBody[first["body"].(string)] = tv
+	}
+	linked := byBody["signed in"]
+	if c := linked["contact"].(map[string]any); c["userId"] == nil || c["name"] != "VA7MEM" {
+		t.Fatalf("signed-in message not linked: %v", c)
+	}
+	if a := linked["posts"].([]any)[0].(map[string]any)["author"].(map[string]any); a["name"] != "VA7MEM" {
+		t.Fatalf("author %v", a)
+	}
+	guest := byBody["no token"]
+	if c := guest["contact"].(map[string]any); c["userId"] != nil {
+		t.Fatalf("message without a CSRF token was linked to the account: %v", c)
+	}
+	if a := guest["posts"].([]any)[0].(map[string]any)["author"].(map[string]any); a["name"] != "Someone" {
+		t.Fatalf("guest author %v", a)
+	}
+}
+
+// Only signed-in accounts with a confirmed email write to the wiki or forum.
+// Changing your email address un-confirms it until the new one is verified.
+func TestCommunityNeedsVerifiedEmail(t *testing.T) {
+	st, base, _ := inboxEnv(t)
+	newClient(t, base).do("POST", "/api/auth/register", map[string]string{"email": "admin@example.com", "password": "hunter2hunter2"}, false)
+	m := verifiedMember(t, st, base, "m@example.com", "VA7MEM")
+	page := map[string]any{"title": "Antennas", "body": "x", "baseRev": 0}
+	if resp, _ := m.do("PUT", "/api/community/wiki/antennas", page, true); resp.StatusCode != 200 {
+		t.Fatalf("verified member save = %d", resp.StatusCode)
+	}
+	m.do("POST", "/api/account/email", map[string]string{"currentPassword": "hunter2hunter2", "newEmail": "new@example.com"}, true)
+	if u, _, _ := st.GetUserByEmail("new@example.com"); u.EmailVerified {
+		t.Fatal("email change should leave the account unverified")
+	}
+	if resp, _ := m.do("PUT", "/api/community/wiki/antennas", map[string]any{"title": "Antennas", "body": "y", "baseRev": 1}, true); resp.StatusCode != 403 {
+		t.Fatalf("unverified wiki edit = %d, want 403", resp.StatusCode)
+	}
+	if resp, _ := m.do("POST", "/api/community/forum/c/help", map[string]string{"title": "Hello there", "body": "x"}, true); resp.StatusCode != 403 {
+		t.Fatalf("unverified thread = %d, want 403", resp.StatusCode)
+	}
+	// Signing up without confirming gives no session at all.
+	u := newClient(t, base)
+	u.do("POST", "/api/auth/register", map[string]string{"email": "u@example.com", "password": "hunter2hunter2"}, false)
+	if resp, _ := u.do("PUT", "/api/community/wiki/other", page, true); resp.StatusCode != 401 {
+		t.Fatalf("unconfirmed signup save = %d, want 401", resp.StatusCode)
+	}
+}
+
 func TestContactInbox(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "api.db"))
 	if err != nil {

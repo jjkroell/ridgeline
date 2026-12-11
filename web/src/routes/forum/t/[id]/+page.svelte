@@ -119,6 +119,13 @@
 			{@const c = data.contact}
 			<div class="border-amber/40 bg-amber/5 mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[var(--radius)] border px-4 py-3 text-sm">
 				<span class="text-fg font-600">{c.name || 'No name given'}</span>
+				{#if c.userId}
+					<span class="bg-signal/15 text-signal rounded-full px-2 py-0.5 text-[0.65rem] font-600" title="Sent while signed in"
+						>Member · {posts[0]?.author.name}</span
+					>
+				{:else}
+					<span class="text-fg-faint text-[0.65rem]">not signed in</span>
+				{/if}
 				<a href="mailto:{c.email}" class="text-signal hover:underline">{c.email}</a>
 				<span class="text-fg-faint text-xs">sent {ago(c.createdAt)} from the contact form</span>
 				<span class="ml-auto text-xs font-600 {c.replies ? 'text-signal' : 'text-amber'}">

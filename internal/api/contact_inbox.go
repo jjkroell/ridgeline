@@ -22,7 +22,7 @@ import (
 // the forum.
 
 // contactToInbox files the message and tells the contact mailbox it arrived.
-func (s *Server) contactToInbox(w http.ResponseWriter, name, email, message string) {
+func (s *Server) contactToInbox(w http.ResponseWriter, userID int64, name, email, message string) {
 	who := name
 	if who == "" {
 		who = email
@@ -31,17 +31,20 @@ func (s *Server) contactToInbox(w http.ResponseWriter, name, email, message stri
 	if r := []rune(strings.TrimSpace(first)); len(r) > 70 {
 		first = string(r[:70]) + "…"
 	}
-	th, err := s.community.CreateContactThread(name, email, who+": "+strings.TrimSpace(first), message)
+	th, err := s.community.CreateContactThread(userID, name, email, who+": "+strings.TrimSpace(first), message)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	s.log.Info("contact form filed to inbox", "thread", th.ID, "from", email)
+	s.log.Info("contact form filed to inbox", "thread", th.ID, "from", email, "user", userID)
 
 	// A heads-up, so a message isn't missed by admins who aren't watching the
 	// forum. Replying to it by email would skip the group, so it says where to answer.
 	if s.contactTo != "" && s.mailEnabled() {
 		link := strings.TrimRight(s.mail.BaseURL(), "/") + "/forum/t/" + strconv.FormatInt(th.ID, 10)
+		if userID != 0 {
+			who += " (signed-in member)"
+		}
 		subject := fmt.Sprintf("[Ridgeline] New contact message from %s", who)
 		text := fmt.Sprintf("%s <%s> wrote:\n\n%s\n\nDiscuss and reply in the contact inbox (admins only):\n%s\n", name, email, message, link)
 		htmlBody := fmt.Sprintf(`<p><b>%s</b> &lt;%s&gt; wrote:</p><blockquote style="white-space:pre-wrap">%s</blockquote>`+

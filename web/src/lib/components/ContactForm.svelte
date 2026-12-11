@@ -31,7 +31,8 @@
 		try {
 			const r = await fetch('/api/contact', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
+				// Signed in: the token lets the server link the message to the account.
+				headers: { 'Content-Type': 'application/json', ...(auth.csrf ? { 'X-CSRF-Token': auth.csrf } : {}) },
 				body: JSON.stringify({ name, email, message, website })
 			});
 			const j = await r.json().catch(() => ({}));

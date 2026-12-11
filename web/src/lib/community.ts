@@ -93,6 +93,8 @@ export interface ContactInfo {
   createdAt: string;
   repliedAt?: string;
   replies: number;
+  /** The sender's account, when they were signed in. */
+  userId?: number;
 }
 
 export interface ThreadPage {

@@ -126,7 +126,8 @@
 				{:else}
 					<span class="text-fg-faint text-[0.65rem]">not signed in</span>
 				{/if}
-				<a href="mailto:{c.email}" class="text-signal hover:underline">{c.email}</a>
+				<!-- No address or mailto link here: answers go out through "Reply to
+				     sender" so they're kept in the thread for the other admins. -->
 				<span class="text-fg-faint text-xs">sent {ago(c.createdAt)} from the contact form</span>
 				<span class="ml-auto text-xs font-600 {c.replies ? 'text-signal' : 'text-amber'}">
 					{c.replies ? `Answered${c.replies > 1 ? ` (${c.replies} replies)` : ''} · ${ago(c.repliedAt)}` : 'Not answered yet'}

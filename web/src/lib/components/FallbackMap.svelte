@@ -30,6 +30,11 @@
 		/** Initial centre as [lon, lat] (matches the MapLibre maps' convention). */
 		center?: [number, number];
 		zoom?: number;
+		/** Optional initial extent as [west, south, east, north]. */
+		initialBounds?: [number, number, number, number];
+		initialBoundsPadding?: number;
+		/** Fit the first available node set unless the route supplies its own camera. */
+		fitNodes?: boolean;
 		onselect?: (pubkey: string) => void;
 		/** Banner copy; defaults to the generic "enable WebGL" notice. */
 		notice?: string;
@@ -63,6 +68,9 @@
 		nodes,
 		center = [-123.65, 49.25],
 		zoom = 9,
+		initialBounds,
+		initialBoundsPadding = 32,
+		fitNodes = true,
 		onselect,
 		notice = 'Basic map — WebGL is disabled in your browser. Enable it for the full interactive map with terrain, clustering, coverage and live propagation.',
 		cluster = false,
@@ -261,7 +269,7 @@
 	}
 
 	function fit() {
-		if (!map || !L || didFit || displayed.length === 0) return;
+		if (!map || !L || !fitNodes || didFit || displayed.length === 0) return;
 		const b = L.latLngBounds(displayed.map((n) => [n.latitude!, n.longitude!]));
 		map.fitBounds(b, { padding: [40, 40], maxZoom: 12 });
 		didFit = true;
@@ -452,6 +460,13 @@
 				preferCanvas: true,
 				attributionControl: true
 			});
+			if (initialBounds) {
+				const [west, south, east, north] = initialBounds;
+				map.fitBounds([[south, west], [north, east]], {
+					padding: [initialBoundsPadding, initialBoundsPadding],
+					animate: false
+				});
+			}
 			L.control.zoom({ position: 'bottomright' }).addTo(map);
 			applyBasemap();
 			markers =

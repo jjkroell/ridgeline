@@ -58,6 +58,12 @@
 	// only; basemap.preview() deliberately does not persist, so the recipient's
 	// own saved choice is untouched.
 	const incoming = withSavedCamera(parseMapView(addressBarUrl(page.url)), 'live-map');
+	const startCenter: [number, number] = [incoming.lon ?? -125.45, incoming.lat ?? 49.6];
+	const startZoom = incoming.zoom ?? 7;
+	// Frame Vancouver Island and Metro Vancouver without waiting for node data.
+	const regionBounds: [number, number, number, number] = [-128.45, 48.28, -122.45, 50.9];
+	const regionPadding = 32;
+	const useRegionalView = incoming.lat == null && incoming.zoom == null;
 
 	function currentView() {
 		const c = map?.getCenter();
@@ -393,8 +399,9 @@
 		map = new maplibregl.Map({
 			container: mapEl,
 			style: basemapStyle(currentBasemap, basemapLight),
-			center: [incoming.lon ?? -123.9, incoming.lat ?? 49.2],
-			zoom: incoming.zoom ?? 8.4,
+			center: startCenter,
+			zoom: startZoom,
+			...(useRegionalView ? { bounds: regionBounds, fitBoundsOptions: { padding: regionPadding } } : {}),
 			attributionControl: { compact: true }
 		});
 		map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'bottom-right');
@@ -455,8 +462,11 @@
 			<FallbackMap
 				nodes={located}
 				roleFilter={selectedRoles}
-				center={[-123.9, 49.2]}
-				zoom={8}
+				center={startCenter}
+				zoom={startZoom}
+				initialBounds={useRegionalView ? regionBounds : undefined}
+				initialBoundsPadding={regionPadding}
+				fitNodes={false}
 				live
 				audio
 				bind:bannerOpen={fbBanner}

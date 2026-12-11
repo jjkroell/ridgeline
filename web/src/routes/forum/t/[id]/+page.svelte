@@ -4,7 +4,7 @@
 	import Seo from '$lib/components/Seo.svelte';
 	import PostList from '$lib/components/community/PostList.svelte';
 	import Composer from '$lib/components/community/Composer.svelte';
-	import MdEditor from '$lib/components/community/MdEditor.svelte';
+	import ReplyEmailPanel from '$lib/components/community/ReplyEmailPanel.svelte';
 	import { ago } from '$lib/format';
 	import { auth } from '$lib/auth.svelte';
 	import { confirmer } from '$lib/confirm.svelte';
@@ -55,6 +55,7 @@
 
 	// Contact inbox: one answer to the visitor, by email, kept in the thread.
 	let answer = $state('');
+	let emailOpen = $state(false);
 	let sending = $state(false);
 	let sendErr = $state('');
 	async function replySender() {
@@ -70,6 +71,7 @@
 		try {
 			const p = await forum.replySender(auth.csrf, id, answer);
 			answer = '';
+			emailOpen = false;
 			posts = [...posts, p];
 			await load();
 		} catch (e) {
@@ -132,35 +134,35 @@
 				<span class="ml-auto text-xs font-600 {c.replies ? 'text-signal' : 'text-amber'}">
 					{c.replies ? `Answered${c.replies > 1 ? ` (${c.replies} replies)` : ''} · ${ago(c.repliedAt)}` : 'Not answered yet'}
 				</span>
+				{#if data.canReplySender}
+					<button
+						onclick={() => (emailOpen = true)}
+						class="bg-signal text-ink rounded-[var(--radius)] px-3 py-1 text-xs font-700"
+						title="Write an answer that is emailed to the sender and kept in this thread"
+						>✉ Reply via email{answer.trim() && !emailOpen ? ' (draft)' : ''}</button
+					>
+				{:else}
+					<span class="text-fg-faint text-xs" title="Email isn’t set up on this server">Email replies unavailable</span>
+				{/if}
 			</div>
+			<ReplyEmailPanel
+				bind:open={emailOpen}
+				bind:draft={answer}
+				toName={c.name}
+				toEmail={c.email}
+				original={posts.find((p) => p.kind === 'contact')?.body ?? ''}
+				{sending}
+				error={sendErr}
+				onsend={replySender}
+			/>
 		{/if}
 
 		<PostList bind:posts contactEmail={data.contact?.email} onchanged={load} />
 
 		{#if data.contact}
-			<div class="mt-6 grid gap-5 lg:grid-cols-2">
-				<div>
-					<h3 class="label mb-2">Internal note · admins only, not sent</h3>
-					<Composer canReply={data.canReply} locked={t.locked} label="Add note" placeholder="Discuss with the other admins…" onsubmit={reply} />
-				</div>
-				<div>
-					<h3 class="label text-signal mb-2">Reply to sender · emails {data.contact.email}</h3>
-					{#if data.canReplySender}
-						<MdEditor bind:value={answer} rows={4} maxlength={8000} placeholder="Your answer to {data.contact.name || 'them'}…" />
-						{#if sendErr}<p class="text-coral mt-2 text-sm">{sendErr}</p>{/if}
-						<div class="mt-2 flex items-center justify-end gap-3">
-							<span class="text-fg-faint text-xs">Their reply goes to the contact mailbox.</span>
-							<button
-								onclick={replySender}
-								disabled={sending || !answer.trim()}
-								class="bg-signal text-ink rounded-[var(--radius)] px-4 py-1.5 text-sm font-700 disabled:opacity-40"
-								>{sending ? 'Sending…' : 'Send email'}</button
-							>
-						</div>
-					{:else}
-						<p class="text-fg-faint text-sm">Email isn’t set up on this server, so replies can’t be sent.</p>
-					{/if}
-				</div>
+			<div class="mt-6">
+				<h3 class="label mb-2">Internal note · admins only, not sent</h3>
+				<Composer canReply={data.canReply} locked={t.locked} label="Add note" placeholder="Discuss with the other admins…" onsubmit={reply} />
 			</div>
 		{:else}
 			<div class="mt-6">

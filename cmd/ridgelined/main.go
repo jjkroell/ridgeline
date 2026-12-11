@@ -20,6 +20,7 @@ import (
 
 	"github.com/jjkroell/ridgeline/internal/analytics"
 	"github.com/jjkroell/ridgeline/internal/api"
+	"github.com/jjkroell/ridgeline/internal/community"
 	"github.com/jjkroell/ridgeline/internal/config"
 	"github.com/jjkroell/ridgeline/internal/firmware"
 	"github.com/jjkroell/ridgeline/internal/ingest"
@@ -199,6 +200,17 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	}
 
 	apiServer.SetEnvironment(cfg.Environment)
+
+	// Wiki + forum: only when the config names their database.
+	if cfg.CommunityDBPath != "" {
+		cs, err := community.Open(cfg.CommunityDBPath)
+		if err != nil {
+			return err
+		}
+		defer cs.Close()
+		apiServer.SetCommunity(cs)
+		log.Info("wiki and forum enabled", "db", cfg.CommunityDBPath)
+	}
 
 	// Outbound transactional email (verification + note notifications). Disabled
 	// gracefully when no relay is configured.

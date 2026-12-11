@@ -16,6 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/jjkroell/ridgeline/internal/analytics"
+	"github.com/jjkroell/ridgeline/internal/community"
 	"github.com/jjkroell/ridgeline/internal/meshcore"
 	"github.com/jjkroell/ridgeline/internal/store"
 )
@@ -116,6 +117,13 @@ type Server struct {
 	// so a name a user just submitted is tried now rather than at the next tick.
 	// Set by the daemon; nil in tests. Must not block: the implementation coalesces.
 	OnChannelCandidate func()
+
+	// Wiki + forum (community.go). nil = not enabled on this server.
+	community     *community.Store
+	authors       *authorCache
+	postLimiter   *rateLimiter
+	wikiLimiter   *rateLimiter
+	reportLimiter *rateLimiter
 }
 
 // maxRequestBody caps the size of a request body the API will read. Every
@@ -183,6 +191,7 @@ func New(st *store.Store, log *slog.Logger, version, webDir string) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
+	s.registerCommunity(mux)
 	mux.HandleFunc("POST /api/contact", s.contact)
 	mux.HandleFunc("POST /api/survey/{id}", s.surveySubmit)
 	mux.HandleFunc("GET /api/stats", s.stats)
@@ -507,6 +516,10 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	// The emergency-channel switch (store.EmergencyEnabled); absent = off.
 	if s.store.EmergencyEnabled() {
 		h["emergency"] = store.SOSChannel
+	}
+	// The wiki and forum are on (SetCommunity); absent = the UI hides them.
+	if s.community != nil {
+		h["community"] = "on"
 	}
 	writeJSON(w, h)
 }

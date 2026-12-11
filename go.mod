@@ -5,6 +5,7 @@ go 1.26.4
 require (
 	github.com/eclipse/paho.mqtt.golang v1.5.1
 	github.com/gorilla/websocket v1.5.3
+	github.com/yuin/goldmark v1.8.7
 	golang.org/x/crypto v0.53.0
 	golang.org/x/image v0.46.0
 	golang.org/x/net v0.55.0

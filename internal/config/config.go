@@ -110,6 +110,10 @@ type Config struct {
 	// "not the live site" banner. Empty (the default) means a normal instance with
 	// no banner — so production and self-hosters get nothing unless they opt in.
 	Environment string `json:"environment"`
+	// CommunityDBPath is the wiki + forum database, a separate SQLite file so
+	// community reads never queue behind observation queries on the main
+	// database. Empty (the default) turns the wiki and forum off.
+	CommunityDBPath string `json:"communityDbPath"`
 }
 
 // Email configures the outbound SMTP relay for transactional mail. For Brevo:

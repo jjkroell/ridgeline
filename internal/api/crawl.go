@@ -37,6 +37,8 @@ var appRoutes = map[string]bool{
 	"/login": true, "/map": true, "/nodes": true, "/observers": true, "/privacy": true,
 	"/reset-password": true, "/settings": true, "/mayday": true, "/survey": true, "/topology": true,
 	"/verify-email": true,
+	// Wiki + forum (community.go); the pages say so when it's switched off.
+	"/wiki": true, "/forum": true, "/forum/reports": true,
 }
 
 // isAppRoute reports whether the app has a page at this desktop path.
@@ -44,7 +46,7 @@ func isAppRoute(p string) bool {
 	if appRoutes[p] {
 		return true
 	}
-	for _, prefix := range []string{"/nodes/", "/observers/"} {
+	for _, prefix := range []string{"/nodes/", "/observers/", "/wiki/", "/forum/c/", "/forum/t/"} {
 		if rest, ok := strings.CutPrefix(p, prefix); ok {
 			return rest != "" && !strings.Contains(rest, "/")
 		}

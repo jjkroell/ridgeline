@@ -40,7 +40,9 @@ type contactReq struct {
 }
 
 func (s *Server) contact(w http.ResponseWriter, r *http.Request) {
-	if s.contactTo == "" || !s.mailEnabled() {
+	// With the forum on, messages go to the admins' contact inbox (see
+	// contactToInbox) and don't need a mailbox; without it, they need both.
+	if s.community == nil && (s.contactTo == "" || !s.mailEnabled()) {
 		writeJSONStatus(w, http.StatusServiceUnavailable,
 			map[string]string{"error": "the contact form is not configured on this instance"})
 		return
@@ -88,6 +90,11 @@ func (s *Server) contact(w http.ResponseWriter, r *http.Request) {
 	if !s.emailRateOK(r, req.Email) {
 		writeJSONStatus(w, http.StatusTooManyRequests,
 			map[string]string{"error": "too many messages from here — please try again later"})
+		return
+	}
+
+	if s.community != nil {
+		s.contactToInbox(w, req.Name, addr.Address, req.Message)
 		return
 	}
 

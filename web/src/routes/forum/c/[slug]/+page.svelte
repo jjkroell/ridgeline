@@ -41,7 +41,9 @@
 		load(slug, 0);
 	});
 
-	const canStart = $derived(auth.loggedIn && !!auth.user?.emailVerified && (!cat?.adminOnly || auth.isAdmin));
+	const canStart = $derived(
+		auth.loggedIn && !!auth.user?.emailVerified && !cat?.private && (!cat?.adminOnly || auth.isAdmin)
+	);
 
 	async function start() {
 		posting = true;
@@ -97,6 +99,8 @@
 			{/if}
 		{:else if !auth.loggedIn}
 			<p class="text-fg-faint mb-5 text-sm"><a href="/login" class="text-signal hover:underline">Sign in</a> to start a thread.</p>
+		{:else if cat?.private}
+			<p class="text-fg-faint mb-5 text-sm">Each message sent with the Contact us form opens a thread here. Only admins can see them.</p>
 		{:else if cat?.adminOnly}
 			<p class="text-fg-faint mb-5 text-sm">Only admins start threads here; everyone can reply.</p>
 		{/if}

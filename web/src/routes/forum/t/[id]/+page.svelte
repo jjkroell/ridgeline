@@ -4,6 +4,8 @@
 	import Seo from '$lib/components/Seo.svelte';
 	import PostList from '$lib/components/community/PostList.svelte';
 	import Composer from '$lib/components/community/Composer.svelte';
+	import MdEditor from '$lib/components/community/MdEditor.svelte';
+	import { ago } from '$lib/format';
 	import { auth } from '$lib/auth.svelte';
 	import { confirmer } from '$lib/confirm.svelte';
 	import { forum, type Post, type ThreadPage } from '$lib/community';
@@ -50,6 +52,32 @@
 		}
 	}
 	const t = $derived(data?.thread);
+
+	// Contact inbox: one answer to the visitor, by email, kept in the thread.
+	let answer = $state('');
+	let sending = $state(false);
+	let sendErr = $state('');
+	async function replySender() {
+		const c = data?.contact;
+		if (!c) return;
+		const ok = await confirmer.ask({
+			title: `Email this to ${c.email}?`,
+			message: 'It is sent from the site, signed with your display name, and copied into this thread for the other admins.'
+		});
+		if (!ok) return;
+		sending = true;
+		sendErr = '';
+		try {
+			const p = await forum.replySender(auth.csrf, id, answer);
+			answer = '';
+			posts = [...posts, p];
+			await load();
+		} catch (e) {
+			sendErr = e instanceof Error ? e.message : String(e);
+		} finally {
+			sending = false;
+		}
+	}
 </script>
 
 <Seo title={t ? `${t.title} — Forum` : 'Forum'} description={posts[0]?.body.slice(0, 155) ?? 'A forum thread.'} path={`/forum/t/${id}`} />
@@ -87,11 +115,50 @@
 			</div>
 		{/if}
 
-		<PostList bind:posts onchanged={load} />
+		{#if data.contact}
+			{@const c = data.contact}
+			<div class="border-amber/40 bg-amber/5 mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[var(--radius)] border px-4 py-3 text-sm">
+				<span class="text-fg font-600">{c.name || 'No name given'}</span>
+				<a href="mailto:{c.email}" class="text-signal hover:underline">{c.email}</a>
+				<span class="text-fg-faint text-xs">sent {ago(c.createdAt)} from the contact form</span>
+				<span class="ml-auto text-xs font-600 {c.replies ? 'text-signal' : 'text-amber'}">
+					{c.replies ? `Answered${c.replies > 1 ? ` (${c.replies} replies)` : ''} · ${ago(c.repliedAt)}` : 'Not answered yet'}
+				</span>
+			</div>
+		{/if}
 
-		<div class="mt-6">
-			<Composer canReply={data.canReply} locked={t.locked} onsubmit={reply} />
-		</div>
+		<PostList bind:posts contactEmail={data.contact?.email} onchanged={load} />
+
+		{#if data.contact}
+			<div class="mt-6 grid gap-5 lg:grid-cols-2">
+				<div>
+					<h3 class="label mb-2">Internal note · admins only, not sent</h3>
+					<Composer canReply={data.canReply} locked={t.locked} label="Add note" placeholder="Discuss with the other admins…" onsubmit={reply} />
+				</div>
+				<div>
+					<h3 class="label text-signal mb-2">Reply to sender · emails {data.contact.email}</h3>
+					{#if data.canReplySender}
+						<MdEditor bind:value={answer} rows={4} maxlength={8000} placeholder="Your answer to {data.contact.name || 'them'}…" />
+						{#if sendErr}<p class="text-coral mt-2 text-sm">{sendErr}</p>{/if}
+						<div class="mt-2 flex items-center justify-end gap-3">
+							<span class="text-fg-faint text-xs">Their reply goes to the contact mailbox.</span>
+							<button
+								onclick={replySender}
+								disabled={sending || !answer.trim()}
+								class="bg-signal text-ink rounded-[var(--radius)] px-4 py-1.5 text-sm font-700 disabled:opacity-40"
+								>{sending ? 'Sending…' : 'Send email'}</button
+							>
+						</div>
+					{:else}
+						<p class="text-fg-faint text-sm">Email isn’t set up on this server, so replies can’t be sent.</p>
+					{/if}
+				</div>
+			</div>
+		{:else}
+			<div class="mt-6">
+				<Composer canReply={data.canReply} locked={t.locked} onsubmit={reply} />
+			</div>
+		{/if}
 	{:else}
 		<p class="text-fg-faint text-sm">Loading…</p>
 	{/if}

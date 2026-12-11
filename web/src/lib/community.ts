@@ -45,6 +45,8 @@ export interface Category {
   name: string;
   description: string;
   adminOnly: boolean;
+  /** Only admins see it (the contact inbox). */
+  private?: boolean;
   threads: number;
   lastPostAt?: string;
 }
@@ -61,6 +63,8 @@ export interface Thread {
   pinned: boolean;
   locked: boolean;
   hidden: boolean;
+  /** In an admins-only category (the contact inbox). */
+  private?: boolean;
   author: Author;
   lastAuthor: Author;
 }
@@ -74,9 +78,21 @@ export interface Post {
   editedAt?: string;
   /** '' visible, 'author' deleted by its author, 'moderator' removed. */
   hidden?: string;
+  /** '' a post; 'contact' the visitor's message; 'reply' emailed to them. */
+  kind?: "" | "contact" | "reply";
   author: Author;
   mine: boolean;
   canHide: boolean;
+}
+
+/** Who sent a contact-inbox message. */
+export interface ContactInfo {
+  threadId: number;
+  name: string;
+  email: string;
+  createdAt: string;
+  repliedAt?: string;
+  replies: number;
 }
 
 export interface ThreadPage {
@@ -84,6 +100,10 @@ export interface ThreadPage {
   posts: Post[];
   canReply: boolean;
   canRename?: boolean;
+  /** Set on contact-inbox threads (admins only). */
+  contact?: ContactInfo;
+  /** Email is configured, so "Reply to sender" can send. */
+  canReplySender?: boolean;
 }
 
 export interface Report {
@@ -175,7 +195,9 @@ export const wiki = {
 
 export const forum = {
   index: () =>
-    cget<{ categories: Category[]; recent: Thread[] }>("/api/community/forum"),
+    cget<{ categories: Category[]; recent: Thread[]; unansweredContacts?: number }>(
+      "/api/community/forum",
+    ),
   category: (slug: string, page = 0) =>
     cget<{ category: Category; threads: Thread[]; more: boolean }>(
       `/api/community/forum/c/${enc(slug)}?page=${page}`,
@@ -195,6 +217,11 @@ export const forum = {
     id: number,
     flags: { pinned?: boolean; locked?: boolean; hidden?: boolean },
   ) => mutate<Ok>(`/api/community/forum/t/${id}/mod`, "POST", csrf, flags),
+  /** Email an answer to a contact-form sender; it's also kept in the thread. */
+  replySender: (csrf: string, id: number, body: string) =>
+    mutate<Post>(`/api/community/forum/t/${id}/reply-sender`, "POST", csrf, {
+      body,
+    }),
   edit: (csrf: string, id: number, body: string) =>
     mutate<Post>(`/api/community/forum/p/${id}`, "PATCH", csrf, { body }),
   remove: (csrf: string, id: number) =>

@@ -11,10 +11,12 @@
 
 	interface Props {
 		posts: Post[];
+		/** Contact inbox: the sender's address, to label emailed replies. */
+		contactEmail?: string;
 		/** Called after a change that needs the thread reloaded. */
 		onchanged?: () => void;
 	}
-	let { posts = $bindable(), onchanged }: Props = $props();
+	let { posts = $bindable(), contactEmail, onchanged }: Props = $props();
 
 	let editing = $state<number | null>(null);
 	let editBody = $state('');
@@ -75,7 +77,14 @@
 
 <ol class="space-y-3">
 	{#each posts as p, i (p.id)}
-		<li id="post-{p.id}" class="panel border-line/60 rounded-[var(--radius)] border px-4 py-3.5">
+		<li
+			id="post-{p.id}"
+			class="panel rounded-[var(--radius)] border px-4 py-3.5 {p.kind === 'reply'
+				? 'border-signal/50'
+				: p.kind === 'contact'
+					? 'border-amber/40'
+					: 'border-line/60'}"
+		>
 			<div class="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
 				<span
 					class="bg-signal/15 text-signal flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[0.7rem] font-700"
@@ -85,7 +94,15 @@
 				{#if p.author.admin}<span class="bg-amber/15 text-amber rounded-full px-1.5 py-0.5 text-[0.6rem] font-600">Admin</span>{/if}
 				<a href="#post-{p.id}" class="text-fg-faint hover:text-fg" title={when(p.createdAt)}>{ago(p.createdAt)}</a>
 				{#if p.editedAt}<span class="text-fg-faint" title="Edited {when(p.editedAt)}">· edited</span>{/if}
-				{#if i === 0 && posts.length > 1}<span class="text-fg-faint">· original post</span>{/if}
+				{#if p.kind === 'contact'}
+					<span class="bg-amber/15 text-amber rounded-full px-2 py-0.5 text-[0.62rem] font-600">Contact form</span>
+				{:else if p.kind === 'reply'}
+					<span class="bg-signal/15 text-signal rounded-full px-2 py-0.5 text-[0.62rem] font-600"
+						>✉ Emailed to {contactEmail ?? 'the sender'}</span
+					>
+				{:else if contactEmail}
+					<span class="text-fg-faint">· internal note</span>
+				{:else if i === 0 && posts.length > 1}<span class="text-fg-faint">· original post</span>{/if}
 			</div>
 
 			{#if p.hidden && !p.body}
@@ -118,7 +135,7 @@
 						{#if p.hidden && auth.isAdmin}
 							<button onclick={() => restore(p)} class="text-fg-faint hover:text-signal">Restore</button>
 						{/if}
-						{#if !p.mine && !p.hidden}
+						{#if !p.mine && !p.hidden && !p.kind}
 							{#if reported.has(p.id)}
 								<span class="text-fg-faint">Reported — thanks</span>
 							{:else}

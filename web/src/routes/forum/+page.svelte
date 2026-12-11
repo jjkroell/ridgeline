@@ -13,6 +13,7 @@
 	let loading = $state(true);
 	let err = $state('');
 	let openReports = $state(0);
+	let unanswered = $state(0);
 
 	let q = $state('');
 	let hits = $state<SearchHit[] | null>(null);
@@ -28,6 +29,7 @@
 			const r = await forum.index();
 			cats = r.categories;
 			recent = r.recent;
+			unanswered = r.unansweredContacts ?? 0;
 		} catch (e) {
 			err = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -42,6 +44,9 @@
 <Seo title="Forum" description="Discussion about the mesh: repeaters and sites, hardware and firmware, network planning, and help getting started." path="/forum" />
 
 <PageHeader eyebrow="Community" title="Forum" intro="Talk about the mesh: sites, hardware, planning, and help.">
+	{#if auth.isAdmin && unanswered > 0}
+		<a href="/forum/c/inbox" class="bg-amber/15 text-amber rounded-full px-2.5 py-1 text-xs font-600">{unanswered} unanswered contact{unanswered === 1 ? '' : 's'}</a>
+	{/if}
 	{#if auth.isAdmin && openReports > 0}
 		<a href="/forum/reports" class="bg-amber/15 text-amber rounded-full px-2.5 py-1 text-xs font-600">{openReports} open report{openReports === 1 ? '' : 's'}</a>
 	{/if}
@@ -81,7 +86,13 @@
 						class="panel border-line/60 hover:border-line-bright flex items-center gap-4 rounded-[var(--radius)] border px-5 py-4 transition-colors"
 					>
 						<div class="min-w-0 flex-1">
-							<p class="text-fg font-700">{c.name}{#if c.adminOnly}<span class="text-fg-faint ml-2 text-xs font-400">admins post</span>{/if}</p>
+							<p class="text-fg font-700">
+								{c.name}
+								{#if c.private}
+									<span class="text-fg-faint ml-2 text-xs font-400">🔒 admins only</span>
+									{#if unanswered}<span class="bg-amber/15 text-amber ml-2 rounded-full px-2 py-0.5 text-xs font-600">{unanswered} unanswered</span>{/if}
+								{:else if c.adminOnly}<span class="text-fg-faint ml-2 text-xs font-400">admins post</span>{/if}
+							</p>
 							<p class="text-fg-dim mt-0.5 text-sm">{c.description}</p>
 						</div>
 						<div class="text-right text-xs">

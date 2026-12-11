@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS forum_categories (
 	description TEXT NOT NULL DEFAULT '',
 	sort        INTEGER NOT NULL DEFAULT 0,
 	admin_only  INTEGER NOT NULL DEFAULT 0,  -- only admins start threads
-	listed      INTEGER NOT NULL DEFAULT 1   -- 0 = not on the forum index (node discussions)
+	listed      INTEGER NOT NULL DEFAULT 1,  -- 0 = not on the forum index (node discussions)
+	private     INTEGER NOT NULL DEFAULT 0   -- only admins see it at all (contact inbox)
 );
 
 CREATE TABLE IF NOT EXISTS forum_threads (
@@ -80,9 +81,20 @@ CREATE TABLE IF NOT EXISTS forum_posts (
 	body        TEXT NOT NULL,
 	created_at  TEXT NOT NULL,
 	edited_at   TEXT,
-	hidden      TEXT NOT NULL DEFAULT ''    -- '' visible, 'author' deleted by author, 'moderator' removed
+	hidden      TEXT NOT NULL DEFAULT '',   -- '' visible, 'author' deleted by author, 'moderator' removed
+	kind        TEXT NOT NULL DEFAULT ''    -- '' post, 'contact' visitor's message, 'reply' emailed to the visitor
 );
 CREATE INDEX IF NOT EXISTS idx_posts_thread ON forum_posts(thread_id, id);
+
+-- A contact-form message: the thread it opened in the inbox, and who to answer.
+CREATE TABLE IF NOT EXISTS contact_messages (
+	thread_id   INTEGER PRIMARY KEY REFERENCES forum_threads(id),
+	name        TEXT NOT NULL,
+	email       TEXT NOT NULL,
+	created_at  TEXT NOT NULL,
+	replied_at  TEXT,
+	replies     INTEGER NOT NULL DEFAULT 0
+);
 
 CREATE TABLE IF NOT EXISTS forum_reports (
 	id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -102,13 +114,16 @@ var seedCategories = []struct {
 	slug, name, desc string
 	adminOnly        bool
 	listed           bool
+	private          bool
 }{
-	{"announcements", "Announcements", "News from the people running the mesh.", true, true},
-	{"repeaters", "Repeaters & sites", "Installs, coverage, site access and maintenance.", false, true},
-	{"hardware", "Hardware & firmware", "Radios, antennas, power, builds and firmware versions.", false, true},
-	{"planning", "Network planning", "Frequencies, bridges, naming and where the mesh should grow.", false, true},
-	{"help", "Help", "Getting started and troubleshooting. No question too small.", false, true},
-	{"nodes", "Node discussions", "One thread per node, opened from the node's page.", false, false},
+	{"announcements", "Announcements", "News from the people running the mesh.", true, true, false},
+	{"repeaters", "Repeaters & sites", "Installs, coverage, site access and maintenance.", false, true, false},
+	{"hardware", "Hardware & firmware", "Radios, antennas, power, builds and firmware versions.", false, true, false},
+	{"planning", "Network planning", "Frequencies, bridges, naming and where the mesh should grow.", false, true, false},
+	{"help", "Help", "Getting started and troubleshooting. No question too small.", false, true, false},
+	{"nodes", "Node discussions", "One thread per node, opened from the node's page.", false, false, false},
+	// Contact-form messages. Admins only: discuss as a group, answer once.
+	{"inbox", "Contact inbox", "Messages from the Contact us form. Only admins see this.", true, true, true},
 }
 
 // Errors the API maps to HTTP statuses.
@@ -141,14 +156,45 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("community: schema: %w", err)
 	}
+	// Columns added after the first release (CREATE TABLE IF NOT EXISTS leaves
+	// an existing table as it was).
+	for _, m := range []struct{ table, col, def string }{
+		{"forum_categories", "private", "INTEGER NOT NULL DEFAULT 0"},
+		{"forum_posts", "kind", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		if err := addColumn(db, m.table, m.col, m.def); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("community: migrate %s.%s: %w", m.table, m.col, err)
+		}
+	}
 	for i, c := range seedCategories {
-		if _, err := db.Exec(`INSERT OR IGNORE INTO forum_categories (slug, name, description, sort, admin_only, listed)
-			VALUES (?,?,?,?,?,?)`, c.slug, c.name, c.desc, i, c.adminOnly, c.listed); err != nil {
+		if _, err := db.Exec(`INSERT OR IGNORE INTO forum_categories (slug, name, description, sort, admin_only, listed, private)
+			VALUES (?,?,?,?,?,?,?)`, c.slug, c.name, c.desc, i, c.adminOnly, c.listed, c.private); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("community: seed categories: %w", err)
 		}
 	}
 	return &Store{db: db}, nil
+}
+
+func addColumn(db *sql.DB, table, col, def string) error {
+	rows, err := db.Query(`SELECT name FROM pragma_table_info(?)`, table)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return err
+		}
+		if n == col {
+			return nil
+		}
+	}
+	rows.Close()
+	_, err = db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + col + ` ` + def)
+	return err
 }
 
 // Close closes the database.
@@ -359,6 +405,7 @@ type Category struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	AdminOnly   bool   `json:"adminOnly"`
+	Private     bool   `json:"private"`
 	Listed      bool   `json:"-"`
 	Threads     int    `json:"threads"`
 	LastPostAt  string `json:"lastPostAt,omitempty"`
@@ -379,6 +426,7 @@ type Thread struct {
 	Pinned       bool   `json:"pinned"`
 	Locked       bool   `json:"locked"`
 	Hidden       bool   `json:"hidden"`
+	Private      bool   `json:"private,omitempty"` // in an admins-only category
 }
 
 // Post is one message in a thread.
@@ -390,15 +438,16 @@ type Post struct {
 	CreatedAt string `json:"createdAt"`
 	EditedAt  string `json:"editedAt,omitempty"`
 	Hidden    string `json:"hidden,omitempty"`
+	Kind      string `json:"kind,omitempty"` // '' post, 'contact' visitor's message, 'reply' emailed to them
 }
 
 // Categories lists the listed categories with thread counts. Hidden threads
 // count only for admins.
 func (s *Store) Categories(isAdmin bool) ([]Category, error) {
-	rows, err := s.db.Query(`SELECT c.id, c.slug, c.name, c.description, c.admin_only,
+	rows, err := s.db.Query(`SELECT c.id, c.slug, c.name, c.description, c.admin_only, c.private,
 			(SELECT COUNT(*) FROM forum_threads t WHERE t.category_id = c.id AND (t.hidden = 0 OR ?)),
 			COALESCE((SELECT MAX(t.last_post_at) FROM forum_threads t WHERE t.category_id = c.id AND (t.hidden = 0 OR ?)), '')
-		FROM forum_categories c WHERE c.listed = 1 ORDER BY c.sort`, isAdmin, isAdmin)
+		FROM forum_categories c WHERE c.listed = 1 AND (c.private = 0 OR ?) ORDER BY c.sort`, isAdmin, isAdmin, isAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -406,7 +455,7 @@ func (s *Store) Categories(isAdmin bool) ([]Category, error) {
 	out := []Category{}
 	for rows.Next() {
 		var c Category
-		if err := rows.Scan(&c.ID, &c.Slug, &c.Name, &c.Description, &c.AdminOnly, &c.Threads, &c.LastPostAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.Slug, &c.Name, &c.Description, &c.AdminOnly, &c.Private, &c.Threads, &c.LastPostAt); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -417,8 +466,8 @@ func (s *Store) Categories(isAdmin bool) ([]Category, error) {
 // Category returns one category by slug (listed or not).
 func (s *Store) Category(slug string) (Category, error) {
 	var c Category
-	err := s.db.QueryRow(`SELECT id, slug, name, description, admin_only, listed FROM forum_categories WHERE slug = ?`, slug).
-		Scan(&c.ID, &c.Slug, &c.Name, &c.Description, &c.AdminOnly, &c.Listed)
+	err := s.db.QueryRow(`SELECT id, slug, name, description, admin_only, private, listed FROM forum_categories WHERE slug = ?`, slug).
+		Scan(&c.ID, &c.Slug, &c.Name, &c.Description, &c.AdminOnly, &c.Private, &c.Listed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Category{}, ErrNotFound
 	}
@@ -426,13 +475,13 @@ func (s *Store) Category(slug string) (Category, error) {
 }
 
 const threadCols = `t.id, c.slug, c.name, COALESCE(t.node_pubkey,''), t.title, t.user_id, t.created_at,
-	t.last_post_at, t.last_post_user, t.post_count, t.pinned, t.locked, t.hidden`
+	t.last_post_at, t.last_post_user, t.post_count, t.pinned, t.locked, t.hidden, c.private`
 
 func scanThread(sc interface{ Scan(...any) error }) (Thread, error) {
 	var t Thread
 	var posts int
 	err := sc.Scan(&t.ID, &t.Category, &t.CategoryName, &t.NodePubkey, &t.Title, &t.UserID, &t.CreatedAt,
-		&t.LastPostAt, &t.LastPostUser, &posts, &t.Pinned, &t.Locked, &t.Hidden)
+		&t.LastPostAt, &t.LastPostUser, &posts, &t.Pinned, &t.Locked, &t.Hidden, &t.Private)
 	if posts > 0 {
 		t.Replies = posts - 1
 	}
@@ -459,7 +508,7 @@ func (s *Store) threads(q string, args ...any) ([]Thread, error) {
 // Threads lists a category's threads: pinned first, then by latest post.
 func (s *Store) Threads(categoryID int64, isAdmin bool, limit, offset int) ([]Thread, error) {
 	return s.threads(`SELECT `+threadCols+` FROM forum_threads t JOIN forum_categories c ON c.id = t.category_id
-		WHERE t.category_id = ? AND (t.hidden = 0 OR ?)
+		WHERE t.category_id = ? AND ((t.hidden = 0 AND c.private = 0) OR ?)
 		ORDER BY t.pinned DESC, t.last_post_at DESC LIMIT ? OFFSET ?`, categoryID, isAdmin, limit, offset)
 }
 
@@ -467,14 +516,14 @@ func (s *Store) Threads(categoryID int64, isAdmin bool, limit, offset int) ([]Th
 // node discussions included.
 func (s *Store) RecentThreads(isAdmin bool, limit int) ([]Thread, error) {
 	return s.threads(`SELECT `+threadCols+` FROM forum_threads t JOIN forum_categories c ON c.id = t.category_id
-		WHERE (t.hidden = 0 OR ?) ORDER BY t.last_post_at DESC LIMIT ?`, isAdmin, limit)
+		WHERE ((t.hidden = 0 AND c.private = 0) OR ?) ORDER BY t.last_post_at DESC LIMIT ?`, isAdmin, limit)
 }
 
 // Thread returns one thread. Hidden threads are ErrNotFound unless isAdmin.
 func (s *Store) Thread(id int64, isAdmin bool) (Thread, error) {
 	t, err := scanThread(s.db.QueryRow(`SELECT `+threadCols+` FROM forum_threads t
 		JOIN forum_categories c ON c.id = t.category_id WHERE t.id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && t.Hidden && !isAdmin) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (t.Hidden || t.Private) && !isAdmin) {
 		return Thread{}, ErrNotFound
 	}
 	return t, err
@@ -518,7 +567,7 @@ func (s *Store) NodeThreadCounts() (map[string]int, error) {
 // Posts returns a thread's posts in order. Removed posts keep their place (so
 // replies still read in order) but lose their body unless isAdmin.
 func (s *Store) Posts(threadID int64, isAdmin bool) ([]Post, error) {
-	rows, err := s.db.Query(`SELECT id, thread_id, user_id, body, created_at, COALESCE(edited_at,''), hidden
+	rows, err := s.db.Query(`SELECT id, thread_id, user_id, body, created_at, COALESCE(edited_at,''), hidden, kind
 		FROM forum_posts WHERE thread_id = ? ORDER BY id`, threadID)
 	if err != nil {
 		return nil, err
@@ -527,7 +576,7 @@ func (s *Store) Posts(threadID int64, isAdmin bool) ([]Post, error) {
 	out := []Post{}
 	for rows.Next() {
 		var p Post
-		if err := rows.Scan(&p.ID, &p.ThreadID, &p.UserID, &p.Body, &p.CreatedAt, &p.EditedAt, &p.Hidden); err != nil {
+		if err := rows.Scan(&p.ID, &p.ThreadID, &p.UserID, &p.Body, &p.CreatedAt, &p.EditedAt, &p.Hidden, &p.Kind); err != nil {
 			return nil, err
 		}
 		if p.Hidden != "" && !isAdmin {
@@ -541,8 +590,8 @@ func (s *Store) Posts(threadID int64, isAdmin bool) ([]Post, error) {
 // Post returns one post.
 func (s *Store) Post(id int64) (Post, error) {
 	var p Post
-	err := s.db.QueryRow(`SELECT id, thread_id, user_id, body, created_at, COALESCE(edited_at,''), hidden
-		FROM forum_posts WHERE id = ?`, id).Scan(&p.ID, &p.ThreadID, &p.UserID, &p.Body, &p.CreatedAt, &p.EditedAt, &p.Hidden)
+	err := s.db.QueryRow(`SELECT id, thread_id, user_id, body, created_at, COALESCE(edited_at,''), hidden, kind
+		FROM forum_posts WHERE id = ?`, id).Scan(&p.ID, &p.ThreadID, &p.UserID, &p.Body, &p.CreatedAt, &p.EditedAt, &p.Hidden, &p.Kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Post{}, ErrNotFound
 	}
@@ -649,7 +698,9 @@ func (s *Store) EditPost(id int64, body string, userID int64, isAdmin bool) (Pos
 	if p.Hidden != "" {
 		return Post{}, ErrNotFound
 	}
-	if p.UserID != userID && !isAdmin {
+	// A visitor's message and an emailed reply are records of what was
+	// actually said; editing them would make the thread lie.
+	if p.Kind != "" || (p.UserID != userID && !isAdmin) {
 		return Post{}, ErrForbidden
 	}
 	if _, err := s.db.Exec(`UPDATE forum_posts SET body = ?, edited_at = ? WHERE id = ?`, body, now(), id); err != nil {
@@ -836,7 +887,8 @@ func (s *Store) Search(q string, isAdmin bool, limit int) ([]SearchHit, error) {
 	postArgs = append([]any{isAdmin}, postArgs...)
 	rows, err = s.db.Query(`SELECT t.id, t.title, p.body, p.created_at FROM forum_posts p
 		JOIN forum_threads t ON t.id = p.thread_id
-		WHERE p.hidden = '' AND (t.hidden = 0 OR ?) AND `+strings.Join(postWhere, " AND ")+`
+		JOIN forum_categories c ON c.id = t.category_id
+		WHERE p.hidden = '' AND ((t.hidden = 0 AND c.private = 0) OR ?) AND `+strings.Join(postWhere, " AND ")+`
 		ORDER BY p.id DESC LIMIT ?`, append(postArgs, limit*3)...)
 	if err != nil {
 		return nil, err
@@ -886,4 +938,102 @@ func snippet(body, word string) string {
 		out += "…"
 	}
 	return out
+}
+
+// ---- Contact inbox ----
+
+// ContactInfo is who sent a contact-form message, and whether it was answered.
+type ContactInfo struct {
+	ThreadID  int64  `json:"threadId"`
+	Name      string `json:"name"`
+	Email     string `json:"email"`
+	CreatedAt string `json:"createdAt"`
+	RepliedAt string `json:"repliedAt,omitempty"`
+	Replies   int    `json:"replies"`
+}
+
+// CreateContactThread files a contact-form message as a thread in the inbox.
+// The visitor has no account, so the post's user id is 0 and the API shows the
+// name they gave.
+func (s *Store) CreateContactThread(name, email, title, body string) (Thread, error) {
+	cat, err := s.Category("inbox")
+	if err != nil {
+		return Thread{}, err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Thread{}, err
+	}
+	defer tx.Rollback()
+	t := now()
+	res, err := tx.Exec(`INSERT INTO forum_threads (category_id, title, user_id, created_at, last_post_at, last_post_user, post_count)
+		VALUES (?,?,0,?,?,0,1)`, cat.ID, title, t, t)
+	if err != nil {
+		return Thread{}, err
+	}
+	id, _ := res.LastInsertId()
+	if _, err := tx.Exec(`INSERT INTO forum_posts (thread_id, user_id, body, created_at, kind) VALUES (?,0,?,?,'contact')`,
+		id, body, t); err != nil {
+		return Thread{}, err
+	}
+	if _, err := tx.Exec(`INSERT INTO contact_messages (thread_id, name, email, created_at) VALUES (?,?,?,?)`,
+		id, name, email, t); err != nil {
+		return Thread{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Thread{}, err
+	}
+	return s.Thread(id, true)
+}
+
+// Contact returns the sender of an inbox thread (ErrNotFound for any other thread).
+func (s *Store) Contact(threadID int64) (ContactInfo, error) {
+	var c ContactInfo
+	err := s.db.QueryRow(`SELECT thread_id, name, email, created_at, COALESCE(replied_at,''), replies
+		FROM contact_messages WHERE thread_id = ?`, threadID).
+		Scan(&c.ThreadID, &c.Name, &c.Email, &c.CreatedAt, &c.RepliedAt, &c.Replies)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ContactInfo{}, ErrNotFound
+	}
+	return c, err
+}
+
+// RecordContactReply adds the reply an admin emailed to the sender to the
+// thread, so the group sees exactly what was sent.
+func (s *Store) RecordContactReply(threadID, adminID int64, body string) (Post, error) {
+	if _, err := s.Contact(threadID); err != nil {
+		return Post{}, err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Post{}, err
+	}
+	defer tx.Rollback()
+	t := now()
+	res, err := tx.Exec(`INSERT INTO forum_posts (thread_id, user_id, body, created_at, kind) VALUES (?,?,?,?,'reply')`,
+		threadID, adminID, body, t)
+	if err != nil {
+		return Post{}, err
+	}
+	id, _ := res.LastInsertId()
+	if _, err := tx.Exec(`UPDATE forum_threads SET last_post_at = ?, last_post_user = ?, post_count = post_count + 1 WHERE id = ?`,
+		t, adminID, threadID); err != nil {
+		return Post{}, err
+	}
+	if _, err := tx.Exec(`UPDATE contact_messages SET replied_at = ?, replies = replies + 1 WHERE thread_id = ?`, t, threadID); err != nil {
+		return Post{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Post{}, err
+	}
+	return s.Post(id)
+}
+
+// UnansweredContacts counts inbox messages nobody has replied to yet (hidden
+// threads — spam an admin dismissed — don't count).
+func (s *Store) UnansweredContacts() (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM contact_messages m JOIN forum_threads t ON t.id = m.thread_id
+		WHERE m.replies = 0 AND t.hidden = 0`).Scan(&n)
+	return n, err
 }

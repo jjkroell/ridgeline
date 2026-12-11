@@ -126,6 +126,7 @@ func (s *Server) registerCommunity(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/community/forum/t/{id}", s.requireUser(s.forumReply))
 	mux.HandleFunc("PATCH /api/community/forum/t/{id}", s.requireUser(s.forumRenameThread))
 	mux.HandleFunc("POST /api/community/forum/t/{id}/mod", s.requireAdminUser(s.forumThreadMod))
+	mux.HandleFunc("POST /api/community/forum/t/{id}/reply-sender", s.requireAdminUser(s.forumReplySender))
 	mux.HandleFunc("PATCH /api/community/forum/p/{id}", s.requireUser(s.forumEditPost))
 	mux.HandleFunc("DELETE /api/community/forum/p/{id}", s.requireUser(s.forumDeletePost))
 	mux.HandleFunc("POST /api/community/forum/p/{id}/restore", s.requireAdminUser(s.forumRestorePost))
@@ -471,7 +472,23 @@ func (s *Server) threadViews(ts []community.Thread) []threadView {
 	names := s.authorsFor(ids...)
 	out := make([]threadView, 0, len(ts))
 	for _, t := range ts {
-		out = append(out, threadView{t, names[t.UserID], names[t.LastPostUser]})
+		v := threadView{t, names[t.UserID], names[t.LastPostUser]}
+		// A contact-inbox thread was opened by a visitor without an account.
+		if t.Private && (t.UserID == 0 || t.LastPostUser == 0) {
+			if c, err := s.community.Contact(t.ID); err == nil {
+				guest := Author{Name: c.Name}
+				if guest.Name == "" {
+					guest.Name = c.Email
+				}
+				if t.UserID == 0 {
+					v.Author = guest
+				}
+				if t.LastPostUser == 0 {
+					v.LastUser = guest
+				}
+			}
+		}
+		out = append(out, v)
 	}
 	return out
 }
@@ -488,13 +505,19 @@ func (s *Server) forumIndex(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"categories": cats, "recent": s.threadViews(recent)})
+	out := map[string]any{"categories": cats, "recent": s.threadViews(recent)}
+	if u.IsAdmin {
+		if n, err := s.community.UnansweredContacts(); err == nil {
+			out["unansweredContacts"] = n
+		}
+	}
+	writeJSON(w, out)
 }
 
 func (s *Server) forumCategory(w http.ResponseWriter, r *http.Request) {
 	u, _ := s.viewer(r)
 	cat, err := s.community.Category(r.PathValue("slug"))
-	if err != nil || !cat.Listed {
+	if err != nil || !cat.Listed || (cat.Private && !u.IsAdmin) {
 		s.communityErr(w, community.ErrNotFound)
 		return
 	}
@@ -519,6 +542,10 @@ func (s *Server) forumNewThread(w http.ResponseWriter, r *http.Request, u store.
 	cat, err := s.community.Category(r.PathValue("slug"))
 	if err != nil || !cat.Listed {
 		s.communityErr(w, community.ErrNotFound)
+		return
+	}
+	if cat.Private {
+		writeErr(w, http.StatusForbidden, "threads here are opened by the contact form")
 		return
 	}
 	if cat.AdminOnly && !u.IsAdmin {
@@ -575,22 +602,40 @@ func (s *Server) threadPayload(th community.Thread, u store.User, signedIn bool)
 		ids = append(ids, p.UserID)
 	}
 	names := s.authorsFor(ids...)
+	var contact *community.ContactInfo
+	if th.Private {
+		if c, err := s.community.Contact(th.ID); err == nil {
+			contact = &c
+			// The visitor has no account (user id 0): show the name they gave.
+			guest := c.Name
+			if guest == "" {
+				guest = c.Email
+			}
+			names[0] = Author{Name: guest}
+		}
+	}
 	out := make([]postView, 0, len(posts))
 	for _, p := range posts {
 		v := postView{Post: p, Author: names[p.UserID]}
 		if p.Body != "" {
 			v.HTML = community.Render(p.Body)
 		}
-		v.Mine = signedIn && p.UserID == u.ID
+		// Sent and received messages are records: nobody edits them.
+		v.Mine = signedIn && p.UserID == u.ID && p.Kind == ""
 		v.CanHide = p.Hidden == "" && (v.Mine || mod)
 		out = append(out, v)
 	}
-	return map[string]any{
+	res := map[string]any{
 		"thread":    threadView{th, names[th.UserID], names[th.LastPostUser]},
 		"posts":     out,
 		"canReply":  signedIn && u.EmailVerified && (!th.Locked || u.IsAdmin),
 		"canRename": signedIn && (th.UserID == u.ID || u.IsAdmin) && th.NodePubkey == "",
-	}, nil
+	}
+	if contact != nil {
+		res["contact"] = contact
+		res["canReplySender"] = s.mailEnabled()
+	}
+	return res, nil
 }
 
 func (s *Server) forumThread(w http.ResponseWriter, r *http.Request) {

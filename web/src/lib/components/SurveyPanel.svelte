@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Admin → Survey: the #mayday survey's answers (/survey), as tallies per
+	// Admin → Survey: the #sos survey's answers (/survey), as tallies per
 	// question and the written answers, newest first. Each answer carries a
 	// short code for the connection it came from (a salted IP hash, never the
 	// IP): codes with several answers are flagged, and "One per connection"

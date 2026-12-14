@@ -93,7 +93,7 @@ func TestSOSAlertEmails(t *testing.T) {
 	if !strings.Contains(m.subject, "2 messages") {
 		t.Errorf("subject %q should count the 2 batched alerts", m.subject)
 	}
-	for _, want := range []string{"SOS rolled ankle", "need help, cold", "/channels?channel=mayday", "/account#sos-alerts", "911"} {
+	for _, want := range []string{"SOS rolled ankle", "need help, cold", "/channels?channel=sos", "/account#sos-alerts", "911"} {
 		if !strings.Contains(m.text, want) {
 			t.Errorf("text missing %q:\n%s", want, m.text)
 		}
@@ -310,7 +310,7 @@ func TestSOSMonitorSwitch(t *testing.T) {
 		t.Fatalf("owner off: %d %v", r.StatusCode, b)
 	}
 	_, body = anon.do("GET", "/api/channels/sos", nil, false)
-	if list, _ := body["monitors"].([]any); body["enabled"] != false || len(list) != 0 || body["channel"] != "#mayday" {
+	if list, _ := body["monitors"].([]any); body["enabled"] != false || len(list) != 0 || body["channel"] != "#sos" {
 		t.Fatalf("roster while off = %v", body)
 	}
 	if _, h := anon.do("GET", "/api/health", nil, false); h["emergency"] != nil {
@@ -321,7 +321,7 @@ func TestSOSMonitorSwitch(t *testing.T) {
 	if list, _ := body["monitors"].([]any); body["enabled"] != true || len(list) != 1 {
 		t.Fatalf("roster back on = %v", body)
 	}
-	if _, h := anon.do("GET", "/api/health", nil, false); h["emergency"] != "mayday" {
+	if _, h := anon.do("GET", "/api/health", nil, false); h["emergency"] != "sos" {
 		t.Fatalf("health while on = %v", h)
 	}
 }

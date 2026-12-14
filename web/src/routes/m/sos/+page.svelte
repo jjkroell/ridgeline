@@ -1,14 +1,10 @@
 <script lang="ts">
-	import PageHeader from '$lib/components/PageHeader.svelte';
 	import SosGuide from '$lib/components/SosGuide.svelte';
-	import Seo from '$lib/components/Seo.svelte';
 	import { sos } from '$lib/sos.svelte';
 	import { env } from '$lib/env.svelte';
-	// The guide shows only while an admin has the emergency integration on;
-	// off, the page (old /sos links land here) says so instead.
 </script>
 {#snippet off()}
-	<div class="mx-auto max-w-3xl px-6 py-6 md:px-10">
+	<div class="px-4 py-4">
 		<section class="panel relative overflow-hidden px-5 py-5 text-sm leading-relaxed" style="border-color:color-mix(in srgb, var(--color-coral) 35%, var(--color-line))">
 			<span class="bg-coral absolute inset-y-0 left-0 w-[3px]" aria-hidden="true"></span>
 			<h2 class="font-display text-fg mb-2 text-base font-700">Ridgeline isn’t monitoring an emergency channel</h2>
@@ -30,26 +26,10 @@
 {/snippet}
 
 
-<Seo
-	title={sos.enabled ? 'The #mayday emergency channel' : 'Emergency channel'}
-	description={sos.enabled
-		? 'How the MeshCore #mayday channel works in coastal BC: how to join and monitor it, the trigger words, and what happens to a call for help — Ridgeline alerts, emails and the auto reply.'
-		: 'Ridgeline no longer monitors #sos. In an emergency, call 911.'}
-	path="/mayday"
-/>
-
-<PageHeader eyebrow="Guide" title={sos.enabled ? 'The #mayday channel' : 'Emergency channel'}>
-	{#snippet children()}
-		{#if sos.enabled}<a
-			href="/channels?channel=mayday"
-			class="border-line text-fg-dim hover:border-line-bright hover:text-fg rounded-[var(--radius)] border px-3 py-1.5 text-sm transition-colors"
-			>Open #mayday →</a
-		>{/if}
-	{/snippet}
-</PageHeader>
+<svelte:head><title>{sos.enabled ? 'The #sos channel' : 'Emergency channel'} · Ridgeline</title></svelte:head>
 
 {#if sos.enabled}
-	<SosGuide />
+	<SosGuide compact />
 {:else if env.loaded}
 	{@render off()}
 {/if}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The emergency-channel feedback survey (#sos, and whether to run one again),
-	// on /survey and /m/survey. It doesn't mention #mayday: that name isn't public.
+	// on /survey and /m/survey. (Written while #sos was switched off; its id stays mayday-2026.)
 	// POST /api/survey/mayday-2026 stores it for admins (Admin → Survey); the
 	// server keeps only known choices, caps the text and rate-limits by IP.
 	// Every question is optional, but at least one must be answered.

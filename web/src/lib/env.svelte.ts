@@ -12,7 +12,7 @@ class Env {
 	/** The admin's seasonal-theme switch: null = none set (follow each theme's
 	 *  dates), 'none' = all off, else the one theme id turned on. */
 	season = $state<string | null>(null);
-	/** The admin's emergency-channel switch: on = #mayday's alerts, roster,
+	/** The admin's emergency-channel switch: on = #sos's alerts, roster,
 	 *  guide and permanent channel are live. Off (the default) hides them all. */
 	emergency = $state(false);
 	/** /api/health has answered (or failed): `season` is final for this load. */

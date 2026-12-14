@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The #mayday survey: anyone may answer; only known choices are kept, the
+// The emergency-channel survey: anyone may answer; only known choices are kept, the
 // honeypot is swallowed, an empty form is refused, and only admins read it.
 func TestSurvey(t *testing.T) {
 	st, base, _, cleanup := mailEnv(t)

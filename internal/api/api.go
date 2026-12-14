@@ -212,7 +212,7 @@ func (s *Server) Handler() http.Handler {
 	// grants nothing — the limiter guards table growth, not a secret.
 	mux.HandleFunc("GET /api/channels/discovered", s.channelsDiscovered)
 	mux.HandleFunc("POST /api/channels/candidates", s.channelCandidateCreate)
-	// The emergency channel's (#mayday) monitor roster and alert state; public.
+	// The emergency channel's (#sos) monitor roster and alert state; public.
 	mux.HandleFunc("GET /api/channels/sos", s.channelsSOS)
 	mux.HandleFunc("GET /api/live", s.live)
 

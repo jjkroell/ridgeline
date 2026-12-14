@@ -15,10 +15,10 @@ import (
 // SOSChannel is the mesh's emergency hashtag channel, without its '#'. It is
 // always decrypted (registered at startup whether or not discovery has
 // confirmed it) and, while the admin switch is on (EmergencyEnabled), every
-// browser carries it as a permanent channel. It was "sos" until v0.24.88; the
-// code keeps the sos names. #sos is now an ordinary channel: decoded if
-// discovery confirms it, with no alerts, emails or roster. Monitors are kept
-// per channel (users.sos_monitor_channel), so the #sos list survives unread.
+// browser carries it as a permanent channel. From v0.24.88 it was "mayday"
+// (never switched on); the survey brought "sos" back. Monitors are kept per
+// channel (users.sos_monitor_channel): #sos's list from before v0.24.88 counts
+// again, and the few #mayday listings are cleared (store.go).
 //
 // Who monitors it is what people say: a signed-in account switches "I'm
 // monitoring #sos" on and gives the name of its companion radio, which must be
@@ -28,7 +28,7 @@ import (
 // in databases that have them, unread). The web UI still hides join, leave and
 // test messages from the #sos chat after five minutes (other messages after 3
 // hours, calls for help after 12; sos.svelte.ts).
-const SOSChannel = "mayday"
+const SOSChannel = "sos"
 
 // RegisterSOSChannel adds #sos to the decoder's channel set. Idempotent;
 // called at startup before ingest so live #sos messages decrypt from the first

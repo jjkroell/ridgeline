@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS users (
 	sos_monitor   INTEGER NOT NULL DEFAULT 0, -- says they monitor #sos (public list)
 	sos_monitor_name TEXT NOT NULL DEFAULT '', -- the radio's name; kept while off
 	sos_monitor_at TEXT NOT NULL DEFAULT '',    -- when it was switched on
-	sos_monitor_channel TEXT NOT NULL DEFAULT 'sos' -- the channel it was for (SOSChannel; 'sos' before v0.24.88)
+	sos_monitor_channel TEXT NOT NULL DEFAULT 'sos' -- the channel it was for (SOSChannel; 'mayday' from v0.24.88 until #sos came back)
 );
 
 -- sessions are server-side so they can be revoked. token_hash is the SHA-256 of
@@ -626,9 +626,11 @@ func Open(path string) (*Store, error) {
 	db.Exec(`ALTER TABLE users ADD COLUMN sos_monitor INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE users ADD COLUMN sos_monitor_name TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`ALTER TABLE users ADD COLUMN sos_monitor_at TEXT NOT NULL DEFAULT ''`)
-	// v0.24.88 moved the emergency channel from #sos to #mayday: every existing
-	// listing was for #sos, so the #mayday list starts empty and #sos's is kept.
+	// v0.24.88 moved the emergency channel from #sos to #mayday, with its own
+	// list; #sos is back, so the old #sos listings count again and the
+	// #mayday ones are dropped (Jesse, 2026-12-14).
 	db.Exec(`ALTER TABLE users ADD COLUMN sos_monitor_channel TEXT NOT NULL DEFAULT 'sos'`)
+	db.Exec(`UPDATE users SET sos_monitor = 0, sos_monitor_name = '', sos_monitor_channel = 'sos' WHERE sos_monitor_channel = 'mayday'`)
 	db.Exec(`ALTER TABLE survey_responses ADD COLUMN ip_hash TEXT NOT NULL DEFAULT ''`)
 	// Email verification: new accounts must confirm their address before logging
 	// in. Accounts that predate this feature are grandfathered as verified on the

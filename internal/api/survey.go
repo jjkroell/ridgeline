@@ -11,7 +11,7 @@ import (
 	"github.com/jjkroell/ridgeline/internal/store"
 )
 
-// The #mayday survey (v0.24.88): what people thought of the emergency-channel
+// The emergency-channel survey (v0.24.88, while #sos was off): what people thought of the emergency-channel
 // integration (#sos until then) and whether Ridgeline should run it again.
 // Anyone may answer, signed in or not; answers are stored, never emailed, and
 // read by admins under Admin → Survey, grouped by a salted hash of the

@@ -17,15 +17,14 @@
 		announce.close();
 		goto('/live-map');
 	}
-	// Land on #mayday with its Monitoring card (the Yes / No) open.
+	// Land on #sos with its Monitoring card (the Yes / No) open.
 	function openMonitoring() {
 		sosState.setCard('monitors', true);
 		announce.close();
 	}
 	type Item = { icon: string; title: string; body: string; href?: string; cta?: string };
 	// The admin's emergency switch picks the note (announce.current): off, #sos
-	// is no longer monitored (no word of #mayday: that name isn't public yet);
-	// on, #mayday has taken its place.
+	// is no longer monitored; on, #sos is monitored again.
 	const off: Item[] = [
 		{
 			icon: 'M18.4 5.6a9 9 0 11-12.8 0 9 9 0 0112.8 0zM5.6 5.6l12.8 12.8',
@@ -53,23 +52,18 @@
 	const on: Item[] = [
 		{
 			icon: 'M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z',
-			title: '#mayday is now the mesh’s emergency channel',
-			body: 'Ridgeline watches #mayday instead of #sos. Add #mayday to your MeshCore app or radio (a hashtag channel, no key needed): everyone has it under Channels here. Post there if you or someone near you needs help, and say where you are. In a life-threatening emergency, call 911 first if you can.'
+			title: '#sos is back',
+			body: 'Thanks to everyone who answered the survey: most of you wanted it, so Ridgeline watches #sos again. Add #sos to your MeshCore app or radio (a hashtag channel, no key needed): everyone has it under Channels here. Post there if you or someone near you needs help, and say where you are. In a life-threatening emergency, call 911 first if you can.'
 		},
 		{
 			icon: 'M9 8a3.2 3.2 0 100-.01M3 20a6 6 0 0112 0M16 11l2 2 4-4',
-			title: 'Monitoring? Add yourself to the #mayday list',
-			body: 'The #mayday list starts empty. Once your companion radio has joined #mayday, sign in, open #mayday under Channels, tap the monitoring count and answer Yes with your radio’s name.'
+			title: 'Monitoring #sos? Check you’re on the list',
+			body: 'If you were on the #sos monitoring list before it was switched off, you’re back on it under the same radio name. To join, sign in, open #sos under Channels, tap the monitoring count and answer Yes with your radio’s name.'
 		},
 		{
 			icon: 'M3 6h18v12H3zM3 7l9 6 9-6',
-			title: 'Alert emails now cover #mayday',
-			body: 'If you turned on alert emails, they now come from #mayday. Change it under Account → Account settings.'
-		},
-		{
-			icon: 'M18.4 5.6a9 9 0 11-12.8 0 9 9 0 0112.8 0zM5.6 5.6l12.8 12.8',
-			title: 'Ridgeline no longer monitors #sos',
-			body: 'Messages on #sos no longer trigger alerts or emails. You can remove #sos from your channel list.'
+			title: 'Alert emails are back on',
+			body: 'If you had #sos alert emails turned on, they start again. Change it under Account → Account settings.'
 		}
 	];
 	const latest = $derived(announce.current === RELEASE_ON ? on : off);
@@ -154,7 +148,7 @@
 				{/each}
 			</ul>
 
-			{@render heading(announce.current === RELEASE_ON ? 'Also new: #mayday' : 'Also new: #sos')}
+			{@render heading('Also new: #sos')}
 			{/if}
 
 			{@render list(latest, true)}
@@ -173,10 +167,10 @@
 			{/if}
 			{#if announce.current === RELEASE_ON}
 				<a
-					href="/channels?channel=mayday"
+					href="/channels?channel=sos"
 					onclick={openMonitoring}
 					class="bg-coral text-ink rounded-[var(--radius)] px-4 py-2 text-sm font-600 transition-[filter] hover:brightness-110"
-					>Open #mayday</a
+					>Open #sos</a
 				>
 			{/if}
 			<button

@@ -40,13 +40,6 @@
 			icon: 'M5 12l5 5L20 7',
 			title: 'Nothing for you to do',
 			body: 'Your alert-email choice and your monitoring entry are kept, unused. You can leave #sos in your channel list or remove it.'
-		},
-		{
-			icon: 'M9 11l3 3 8-8M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2h9',
-			title: 'Tell us what you think',
-			body: 'Should Ridgeline monitor an emergency channel again? Six quick questions, all optional.',
-			href: '/survey',
-			cta: 'Take the survey'
 		}
 	];
 	const on: Item[] = [

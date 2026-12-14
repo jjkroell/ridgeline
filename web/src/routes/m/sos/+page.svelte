@@ -17,10 +17,6 @@
 				In an emergency, <span class="font-700">call 911 first</span> if you have any phone or cell service. The mesh
 				is not an emergency service, and nothing on it reaches emergency services by itself.
 			</p>
-			<p class="text-fg-dim mt-3">
-				Should Ridgeline monitor an emergency channel again?
-				<a href="/survey" class="text-coral font-600 hover:underline">Tell us in a two-minute survey</a>.
-			</p>
 		</section>
 	</div>
 {/snippet}

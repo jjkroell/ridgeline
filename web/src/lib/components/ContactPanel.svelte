@@ -2,7 +2,7 @@
 	// Admin → Contact messages: everything sent through the Contact us form,
 	// the ones waiting on us first. Each opens at /admin/contact/<id>, where
 	// admins add notes and answer by email. Shared by /admin and /m/admin like
-	// SurveyPanel; `compact` switches to the mobile card chrome.
+	// the other admin panels; `compact` switches to the mobile card chrome.
 	import CardToggle from './CardToggle.svelte';
 	import { cardOpen } from '$lib/card-open.svelte';
 	import { onMount } from 'svelte';

@@ -111,10 +111,10 @@
 			removes your personal data and releases any nodes you had claimed.
 		</p>
 		<p>
-			If you answer the <a href="/survey" class="text-signal hover:underline">emergency channel survey</a>, we store your
-			answers, and your email only if you give one so we can reply; if you are signed in, the answers are linked to
-			your account. To spot repeat answers we keep a scrambled code made from your IP address (never the address
-			itself). Only Ridgeline’s admins read them. Ask us to delete them at any time.
+			If you answered the emergency channel survey (now closed), we keep your answers, and your email only if you
+			gave one so we could reply; if you were signed in, the answers are linked to your account. To spot repeat
+			answers we kept a scrambled code made from your IP address (never the address itself). Only Ridgeline’s
+			admins can read them. Ask us to delete them at any time.
 		</p>
 		<p>
 			If you write to us through the <a href="/contact" class="text-signal hover:underline">Contact us</a> page, we keep

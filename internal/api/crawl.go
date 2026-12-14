@@ -35,7 +35,7 @@ var appRoutes = map[string]bool{
 	"/channels": true, "/contact": true, "/faq": true, "/firmware-builder": true,
 	"/hash-ids": true, "/identity": true, "/live": true, "/live-map": true,
 	"/login": true, "/map": true, "/nodes": true, "/observers": true, "/privacy": true,
-	"/reset-password": true, "/settings": true, "/sos": true, "/survey": true, "/topology": true,
+	"/reset-password": true, "/settings": true, "/sos": true, "/topology": true,
 	"/verify-email": true,
 }
 
@@ -72,6 +72,12 @@ func (s *Server) crawlRules(next http.Handler) http.Handler {
 		// the survey brought #sos back: old links land on the #sos guide.
 		if clean == "/mayday" || clean == "/m/mayday" {
 			http.Redirect(w, r, strings.TrimSuffix(clean, "mayday")+"sos", http.StatusMovedPermanently)
+			return
+		}
+		// The emergency-channel survey is closed (its answers are kept): old
+		// links, in emails and the earlier What's new, go to the #sos guide.
+		if clean == "/survey" || clean == "/m/survey" {
+			http.Redirect(w, r, strings.TrimSuffix(clean, "survey")+"sos", http.StatusMovedPermanently)
 			return
 		}
 		target := previewPath(clean)

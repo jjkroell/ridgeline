@@ -10,7 +10,7 @@ export const prerender = false;
 
 // Desktop section roots that have a mobile equivalent under /m. Dynamic detail
 // routes (/nodes/[k], /observers/[id]) are omitted until their /m screens exist.
-const MOBILE_ROOTS = ['/', '/nodes', '/live', '/map', '/live-map', '/analytics', '/channels', '/observers', '/admin', '/contact', '/survey'];
+const MOBILE_ROOTS = ['/', '/nodes', '/live', '/map', '/live-map', '/analytics', '/channels', '/observers', '/admin', '/contact'];
 
 // Send phones to the mobile app. Not search engines' phone crawlers: the desktop
 // URL is the canonical one, so they must be able to stay on it.

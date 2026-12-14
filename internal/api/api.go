@@ -84,9 +84,7 @@ type Server struct {
 	mqttSubSeen *mqttAuthState
 	// Rate limiters for the unauthenticated email-sending endpoints (register,
 	// resend-verification, forgot-password), keyed by client IP and by target email address.
-	emailIPLimiter *rateLimiter
-	// surveyLimiter caps survey submissions per IP (api/survey.go).
-	surveyLimiter    *rateLimiter
+	emailIPLimiter   *rateLimiter
 	emailAddrLimiter *rateLimiter
 	// Brute-force limiters for the login + password-reset endpoints, keyed by
 	// client IP and by target account (login only).
@@ -160,7 +158,6 @@ func New(st *store.Store, log *slog.Logger, version, webDir string) *Server {
 		mqttSubSeen:  newMQTTAuthState(),
 		// ~5 emails/IP then 1 every 2 min; ~2 per target address then 1 every 10 min.
 		emailIPLimiter:   newRateLimiter(1.0/120, 5),
-		surveyLimiter:    newRateLimiter(1.0/600, 3), // 3 at once, then one per 10 min
 		emailAddrLimiter: newRateLimiter(1.0/600, 2),
 		// Login/reset brute-force: ~10 attempts/IP then 1 every 6s; ~5 per account
 		// then 1 every 30s — generous for a mistyped password, tight for guessing.
@@ -187,7 +184,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("POST /api/contact", s.contact)
 	mux.HandleFunc("POST /api/contact/inbound/{secret}", s.inboundEmail)
-	mux.HandleFunc("POST /api/survey/{id}", s.surveySubmit)
 	mux.HandleFunc("GET /api/stats", s.stats)
 	mux.HandleFunc("GET /api/page-summary", s.pageSummaryAPI)
 	mux.HandleFunc("GET /api/nodes", s.nodes)
@@ -312,7 +308,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/channels/restore", s.requireAdminUser(s.adminRestoreChannel))
 	mux.HandleFunc("POST /api/admin/season", s.requireAdminUser(s.adminSetSeason))
 	mux.HandleFunc("POST /api/admin/emergency", s.requireAdminUser(s.adminSetEmergency))
-	mux.HandleFunc("GET /api/admin/survey/{id}", s.requireAdminUser(s.adminSurvey))
 	mux.HandleFunc("GET /api/admin/contact", s.requireAdminUser(s.adminContactList))
 	mux.HandleFunc("GET /api/admin/contact/{id}", s.requireAdminUser(s.adminContactGet))
 	mux.HandleFunc("POST /api/admin/contact/{id}/notes", s.requireAdminUser(s.adminContactNote))

@@ -1394,27 +1394,6 @@ export const adminSeason = {
     mutate<{ season: string }>("/api/admin/season", "POST", csrf, { season }),
 };
 
-/** Admin: a survey's answers, newest first (api/survey.go). */
-export interface SurveyResponse {
-  id: number;
-  createdAt: string;
-  userId?: number;
-  /** Short salted hash of the sender's IP: equal = same connection. */
-  group?: string;
-  answers: {
-    used?: string[];
-    monitor?: string;
-    nameOther?: string;
-    features?: string[];
-    concerns?: string;
-    other?: string;
-    email?: string;
-  };
-}
-export const adminSurvey = {
-  list: (id: string) => get<{ survey: string; responses: SurveyResponse[] }>(`/api/admin/survey/${id}`),
-};
-
 /** A Contact us conversation (admin console). The sender's email address is
  *  never sent to the browser: answers go out through "Reply via email". */
 export interface ContactThread {

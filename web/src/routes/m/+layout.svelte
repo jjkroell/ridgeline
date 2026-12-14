@@ -99,7 +99,6 @@
 		if (p.startsWith('/m/account')) return 'Account';
 		if (p.startsWith('/m/settings')) return 'Settings';
 		if (p.startsWith('/m/contact')) return 'Contact us';
-		if (p.startsWith('/m/survey')) return 'Survey';
 		if (p.startsWith('/m/login')) return auth.loggedIn ? 'Account' : 'Sign in';
 		return 'Ridgeline';
 	});
@@ -114,7 +113,7 @@
 	// Cupertino large titles: list-style pages show the title big in the
 	// content and hand it to the bar once it scrolls away. Maps, detail pages
 	// and the full-height chat/topology views keep the compact bar title.
-	const LARGE = ['/m', '/m/nodes', '/m/live', '/m/analytics', '/m/observers', '/m/identity', '/m/hash-ids', '/m/sos', '/m/account', '/m/admin', '/m/login', '/m/settings', '/m/contact', '/m/survey'];
+	const LARGE = ['/m', '/m/nodes', '/m/live', '/m/analytics', '/m/observers', '/m/identity', '/m/hash-ids', '/m/sos', '/m/account', '/m/admin', '/m/login', '/m/settings', '/m/contact'];
 	const largeTitle = $derived(theme.isApple && LARGE.includes(page.url.pathname));
 	let mainEl = $state<HTMLElement>();
 	let scrolled = $state(false);

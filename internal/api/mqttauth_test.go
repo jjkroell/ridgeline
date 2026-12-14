@@ -32,6 +32,7 @@ func newMQTTAuthEnv(t *testing.T) (string, func()) {
 	srv := New(st, slog.New(slog.NewTextHandler(io.Discard, nil)), "test", "")
 	srv.SetMQTTAuth(MQTTAuthConfig{
 		Audience:         testAudience,
+		ExtraAudiences:   []string{"mqtt2.meshbc.ca"},
 		ConsumerUsername: "ridgelined",
 		ConsumerPassword: "consumer-secret",
 		Subscribers: []MQTTSubscriber{
@@ -110,6 +111,15 @@ func TestMQTTAuthUser(t *testing.T) {
 		}
 		if reply.Error == "" {
 			t.Error("Error is empty; the denial reason should be reported")
+		}
+	})
+
+	t.Run("token for the extra audience is allowed", func(t *testing.T) {
+		alt := observerToken(t, priv, pubHex, "mqtt2.meshbc.ca", time.Now().Add(24*time.Hour))
+		if code, reply := post(t, base, "/api/mqtt-auth/user", map[string]any{
+			"username": user, "password": alt, "clientid": "obs-1",
+		}); code != http.StatusOK || !reply.Ok {
+			t.Fatalf("got status=%d ok=%v err=%q, want 200/true", code, reply.Ok, reply.Error)
 		}
 	})
 

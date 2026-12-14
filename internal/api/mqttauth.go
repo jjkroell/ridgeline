@@ -20,6 +20,10 @@ type MQTTAuthConfig struct {
 	// the hostname they were told to use via `set mqttN.audience`. A token minted
 	// for another broker is refused, so this must match exactly.
 	Audience string
+	// ExtraAudiences are further hostnames the same broker is reachable under
+	// (e.g. a new domain during a move). A token for any of them is accepted;
+	// Audience stays the one advertised to new observers.
+	ExtraAudiences []string
 	// ConsumerUsername is ridgelined's own ingest client. It is not an observer:
 	// it holds no node key, subscribes rather than publishes, and so is checked
 	// by password and granted superuser instead of going through token
@@ -42,6 +46,11 @@ type MQTTSubscriber struct {
 
 // Enabled reports whether observer token auth is configured.
 func (c MQTTAuthConfig) Enabled() bool { return c.Audience != "" }
+
+// audiences is every audience a token may carry: the primary plus the extras.
+func (c MQTTAuthConfig) audiences() []string {
+	return append([]string{c.Audience}, c.ExtraAudiences...)
+}
 
 // mosquitto-go-auth's ACL access levels, from mosquitto's plugin header. Only
 // WRITE matters to us: observers publish and never read.
@@ -174,7 +183,7 @@ func (s *Server) mqttAuthUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	claims, err := auth.VerifyObserverToken(req.Username, req.Password, s.mqttAuth.Audience, time.Now())
+	claims, err := auth.VerifyObserverTokenFor(req.Username, req.Password, s.mqttAuth.audiences(), time.Now())
 	if err != nil {
 		// Logged at info, not warn: during the migration a failure here is far
 		// more likely to be a misconfigured node than an attack, and this fires
@@ -291,10 +300,11 @@ func (s *Server) adminMQTTAuth(w http.ResponseWriter, _ *http.Request, _ store.U
 		subs = append(subs, row)
 	}
 	writeJSON(w, map[string]any{
-		"enabled":     s.mqttAuth.Enabled(),
-		"audience":    s.mqttAuth.Audience,
-		"observers":   s.mqttAuthSeen.list(),
-		"subscribers": subs,
+		"enabled":        s.mqttAuth.Enabled(),
+		"audience":       s.mqttAuth.Audience,
+		"extraAudiences": s.mqttAuth.ExtraAudiences,
+		"observers":      s.mqttAuthSeen.list(),
+		"subscribers":    subs,
 	})
 }
 

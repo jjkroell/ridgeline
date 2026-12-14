@@ -6,17 +6,17 @@ MeshCore is an off-grid, long-range text-messaging mesh built on low-cost LoRa r
 
 ## Pages
 
-- [Recommended settings](https://ridgeline.ve7kod.ca/settings): radio settings (909.000 MHz, 62.5 kHz, SF7, CR5), path hash IDs, repeater tuning by neighbour count
-- [Multi-byte hash IDs](https://ridgeline.ve7kod.ca/hash-ids): why meshes outgrow 1-byte path IDs and how to move a node to 2- or 3-byte IDs
-- [Node and repeater directory](https://ridgeline.ve7kod.ca/nodes): every node heard, with a page per node
-- [Coverage map](https://ridgeline.ve7kod.ca/map)
-- [Live signal map](https://ridgeline.ve7kod.ca/live-map)
-- [Live packet feed](https://ridgeline.ve7kod.ca/live)
-- [Network analytics](https://ridgeline.ve7kod.ca/analytics)
-- [Channels](https://ridgeline.ve7kod.ca/channels)
-- [Observers](https://ridgeline.ve7kod.ca/observers): the receive-only stations feeding Ridgeline
+- [Recommended settings](https://ridgeline.meshbc.ca/settings): radio settings (909.000 MHz, 62.5 kHz, SF7, CR5), path hash IDs, repeater tuning by neighbour count
+- [Multi-byte hash IDs](https://ridgeline.meshbc.ca/hash-ids): why meshes outgrow 1-byte path IDs and how to move a node to 2- or 3-byte IDs
+- [Node and repeater directory](https://ridgeline.meshbc.ca/nodes): every node heard, with a page per node
+- [Coverage map](https://ridgeline.meshbc.ca/map)
+- [Live signal map](https://ridgeline.meshbc.ca/live-map)
+- [Live packet feed](https://ridgeline.meshbc.ca/live)
+- [Network analytics](https://ridgeline.meshbc.ca/analytics)
+- [Channels](https://ridgeline.meshbc.ca/channels)
+- [Observers](https://ridgeline.meshbc.ca/observers): the receive-only stations feeding Ridgeline
 
 ## Optional
 
-- [Sitemap](https://ridgeline.ve7kod.ca/sitemap.xml)
-- [Privacy](https://ridgeline.ve7kod.ca/privacy)
+- [Sitemap](https://ridgeline.meshbc.ca/sitemap.xml)
+- [Privacy](https://ridgeline.meshbc.ca/privacy)

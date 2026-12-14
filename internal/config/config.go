@@ -126,9 +126,9 @@ type Email struct {
 	Port     int    `json:"port"`     // 587 (STARTTLS) or 465 (implicit TLS)
 	Username string `json:"username"` // SMTP auth user (Brevo SMTP login)
 	Password string `json:"password"` // SMTP auth password / API key
-	From     string `json:"from"`     // envelope + header From, e.g. noreply@ve7kod.ca
+	From     string `json:"from"`     // envelope + header From, e.g. noreply@send.meshbc.ca
 	FromName string `json:"fromName"` // display name, e.g. "Ridgeline"
-	BaseURL  string `json:"baseURL"`  // public origin, e.g. https://ridgeline.ve7kod.ca
+	BaseURL  string `json:"baseURL"`  // public origin, e.g. https://ridgeline.meshbc.ca
 	// ReplyTo is where replies should go when From is an unattended address.
 	// Optional: omitted entirely when empty, so mail keeps its current headers.
 	// Worth setting if anything sent from here ever invites a reply — a message
@@ -171,6 +171,10 @@ type MQTTAuth struct {
 	// `set mqttN.audience`, and must equal their token's "aud" claim exactly.
 	// Empty disables observer authentication.
 	Audience string `json:"audience"`
+	// ExtraAudiences are other hostnames the same broker answers on, accepted
+	// alongside Audience — e.g. both the old and new domain during a move.
+	// Audience remains the one new observers are told to use.
+	ExtraAudiences []string `json:"extraAudiences,omitempty"`
 	// ConsumerUsername/Password is ridgelined's own ingest login on the
 	// authenticated broker, which allows anonymous connections from nobody.
 	// This is not an observer: it proves no node identity and is granted

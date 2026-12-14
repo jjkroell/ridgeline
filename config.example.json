@@ -18,6 +18,7 @@
   ],
   "mqttAuth": {
     "audience": "mqtt2.ve7kod.ca",
+    "extraAudiences": ["mqtt2.meshbc.ca"],
     "consumerUsername": "ridgelined",
     "consumerPassword": "CHANGE_ME_consumer_secret",
     "subscribers": [

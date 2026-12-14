@@ -46,25 +46,39 @@
 		{
 			icon: 'M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z',
 			title: '#sos is back',
-			body: 'Thanks to everyone who answered the survey: most of you wanted it, so Ridgeline watches #sos again. Add #sos to your MeshCore app or radio (a hashtag channel, no key needed): everyone has it under Channels here. Post there if you or someone near you needs help, and say where you are. In a life-threatening emergency, call 911 first if you can.'
+			body: 'Thanks to everyone who answered the survey: most of you wanted it, so Ridgeline watches #sos again, with alerts, alert emails and the red rings on the maps. Add #sos to your MeshCore app or radio (a hashtag channel, no key needed) and post there if you or someone near you needs help, saying where you are. In a life-threatening emergency, call 911 first if you can.',
+			href: '/sos',
+			cta: 'How to use #sos'
 		},
 		{
 			icon: 'M9 8a3.2 3.2 0 100-.01M3 20a6 6 0 0112 0M16 11l2 2 4-4',
-			title: 'Monitoring #sos? Check you’re on the list',
-			body: 'If you were on the #sos monitoring list before it was switched off, you’re back on it under the same radio name. To join, sign in, open #sos under Channels, tap the monitoring count and answer Yes with your radio’s name.'
+			title: 'Monitoring #sos? No message needed',
+			body: 'You don’t need to send anything on #sos to be listed. Sign in, open your account settings and answer Yes with your radio’s name. If you were on the list before #sos was switched off, you’re already back on it. Alert emails are back too for anyone who had them on, and you can change both there.',
+			href: '/account#sos-monitor',
+			cta: 'Account settings'
+		}
+	];
+	// Shown with the #sos note, in the ordinary (not emergency-red) style.
+	const more: Item[] = [
+		{
+			icon: 'M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18M12 3a9 9 0 110 18 9 9 0 010-18z',
+			title: 'New address: ridgeline.meshbc.ca',
+			body: 'Ridgeline now lives at ridgeline.meshbc.ca. Old ridgeline.ve7kod.ca links and bookmarks still work: they forward to the new address.'
 		},
 		{
-			icon: 'M3 6h18v12H3zM3 7l9 6 9-6',
-			title: 'Alert emails are back on',
-			body: 'If you had #sos alert emails turned on, they start again. Change it under Account → Account settings.'
+			icon: 'M13 2L3 14h9l-1 8 10-12h-9l1-8z',
+			title: 'A faster Ridgeline',
+			body: 'Ridgeline now stores what the mesh hears in a far more compact form: the same history in 2.4 GB instead of 6.4 GB. Pages, maps and node history should load faster.'
 		}
 	];
 	const latest = $derived(announce.current === RELEASE_ON ? on : off);
-	const settings: { icon: string; title: string; body: string }[] = [
+	const settings: Item[] = [
 		{
 			icon: 'M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1M15 4v4M9 10v4M17 16v4',
 			title: 'Recommended settings, all on one page',
-			body: 'The About page is now Settings: the radio settings every node on the mesh needs (909.000 MHz, 62.5 kHz, SF7, CR5), which path hash ID size to use, and the recommended settings for repeaters. Find it under Settings in the sidebar (on a phone, More → Radio settings). The sections on bridging and on what the mesh carries moved to the FAQ, and old links to them still work.'
+			body: 'The About page is now Settings: the radio settings every node on the mesh needs (909.000 MHz, 62.5 kHz, SF7, CR5), which path hash ID size to use, and the recommended settings for repeaters. Find it under Settings in the sidebar (on a phone, More → Radio settings). The sections on bridging and on what the mesh carries moved to the FAQ, and old links to them still work.',
+			href: '/settings',
+			cta: 'Open Settings'
 		},
 		{
 			icon: 'M4 5h16v14H4zM7 9l3 3-3 3M12 15h5',
@@ -105,7 +119,9 @@
 						<a
 							href={item.href}
 							onclick={() => announce.close()}
-							class="bg-coral text-ink mt-2.5 inline-block rounded-[var(--radius)] px-4 py-2 text-sm font-600 transition-[filter] hover:brightness-110"
+							class="mt-2.5 inline-block rounded-[var(--radius)] px-4 py-2 text-sm font-600 transition-[filter] hover:brightness-110 {red
+								? 'bg-coral text-ink'
+								: 'bg-signal/15 text-signal border-signal/40 border'}"
 							>{item.cta}</a
 						>
 					{/if}
@@ -141,10 +157,13 @@
 				{/each}
 			</ul>
 
-			{@render heading('Also new: #sos')}
+			{@render heading('Also new')}
 			{/if}
 
 			{@render list(latest, true)}
+			{#if announce.current === RELEASE_ON}
+				<div class="mt-4">{@render list(more, false)}</div>
+			{/if}
 			{@render heading('Earlier: recommended settings')}
 			{@render list(settings, false)}
 		</div>

@@ -3,6 +3,8 @@
 	// the ones waiting on us first. Each opens at /admin/contact/<id>, where
 	// admins add notes and answer by email. Shared by /admin and /m/admin like
 	// SurveyPanel; `compact` switches to the mobile card chrome.
+	import CardToggle from './CardToggle.svelte';
+	import { cardOpen } from '$lib/card-open.svelte';
 	import { onMount } from 'svelte';
 	import { adminContact, type ContactThread } from '$lib/api';
 	import { ago } from '$lib/format';
@@ -41,20 +43,25 @@
 		return { text: 'Marked handled', cls: 'text-fg-faint' };
 	}
 	const shown = $derived(showAll ? threads : threads.slice(0, SHOWN));
+	const card = cardOpen('contact');
 </script>
 
-<section class={shell}>
+<section class={shell} data-card-closed={card.closedAttr}>
 	<div class="border-line/70 flex items-start gap-3 border-b {pad} {compact ? 'py-3' : 'py-3.5'}">
 		<div class="min-w-0 flex-1">
-			<h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">CONTACT MESSAGES</h2>
-			<p class="text-fg-dim mt-1 text-xs">
-				From the <a href="/contact" class="text-signal hover:underline">Contact us</a> page. Only admins see them.
+			<div class="flex flex-wrap items-center gap-2">
+				<CardToggle {card}>
+					<h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">CONTACT MESSAGES</h2>
+				</CardToggle>
 				{#if waiting}
-					<span class="bg-amber/15 text-amber ml-1 rounded-full px-2 py-0.5 font-600">{waiting} waiting on us</span>
+					<span class="bg-amber/15 text-amber rounded-full px-2 py-0.5 text-xs font-600">{waiting} waiting on us</span>
 				{/if}
+			</div>
+			<p data-card-detail class="text-fg-dim mt-1 text-xs">
+				From the <a href="/contact" class="text-signal hover:underline">Contact us</a> page. Only admins see them.
 			</p>
 		</div>
-		<button onclick={load} class="text-fg-dim hover:text-fg text-xs">Refresh</button>
+		<button data-card-detail onclick={load} class="text-fg-dim hover:text-fg text-xs">Refresh</button>
 	</div>
 	{#if error}
 		<p class="text-coral {pad} py-3 text-xs">{error}</p>

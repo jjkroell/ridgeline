@@ -5,6 +5,8 @@
 	// themes off altogether. Until an admin chooses, each theme follows its own
 	// dates (drafts never start by date). Shared by /admin and /m/admin like
 	// EmailLogPanel; `compact` switches to the mobile card chrome.
+	import CardToggle from './CardToggle.svelte';
+	import { cardOpen } from '$lib/card-open.svelte';
 	import { auth } from '$lib/auth.svelte';
 	import { env } from '$lib/env.svelte';
 	import { adminSeason } from '$lib/api';
@@ -41,12 +43,13 @@
 	// `until` is exclusive; show the last day it runs.
 	const range = (s: (typeof SEASONS)[number]) =>
 		`${fmt(s.from)} – ${fmt(new Date(Date.parse(s.until) - 1).toISOString())}`;
+	const card = cardOpen('seasons');
 </script>
 
-<section class={shell}>
+<section class={shell} data-card-closed={card.closedAttr}>
 	<div class="border-line/70 border-b {pad} {compact ? 'py-3' : 'py-3.5'}">
-		<h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">SEASONAL THEMES</h2>
-		<p class="text-fg-dim mt-1 text-xs">
+		<CardToggle {card}><h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">SEASONAL THEMES</h2></CardToggle>
+		<p data-card-detail class="text-fg-dim mt-1 text-xs">
 			The holiday theme people can turn on from the live map. Only one at a time.
 		</p>
 	</div>

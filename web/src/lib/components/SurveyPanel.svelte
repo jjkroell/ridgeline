@@ -5,6 +5,8 @@
 	// IP): codes with several answers are flagged, and "One per connection"
 	// counts only each code's latest answer. Shared by /admin and
 	// /m/admin like SeasonsPanel; `compact` switches to the mobile card chrome.
+	import CardToggle from './CardToggle.svelte';
+	import { cardOpen } from '$lib/card-open.svelte';
 	import { onMount } from 'svelte';
 	import { adminSurvey, type SurveyResponse } from '$lib/api';
 	import { USED, MONITOR, FEATURES, SURVEY_ID } from '$lib/survey';
@@ -75,12 +77,13 @@
 		(Array.isArray(ids) ? ids : ids ? [ids] : []).map((id) => opts.find((o) => o.id === id)?.label ?? id).join(', ');
 	const when = (iso: string) =>
 		new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+	const card = cardOpen('survey');
 </script>
 
-<section class={shell}>
+<section class={shell} data-card-closed={card.closedAttr}>
 	<div class="border-line/70 flex items-start gap-3 border-b {pad} {compact ? 'py-3' : 'py-3.5'}">
 		<div class="min-w-0 flex-1">
-			<h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">EMERGENCY CHANNEL SURVEY</h2>
+			<CardToggle {card}><h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">EMERGENCY CHANNEL SURVEY</h2></CardToggle>
 			<p class="text-fg-dim mt-1 text-xs">
 				<span class="text-fg tnum font-600">{rs.length}</span>
 				{rs.length === 1 ? 'response' : 'responses'} from
@@ -89,7 +92,7 @@
 				<a href="/survey" class="text-signal hover:underline">/survey</a>
 			</p>
 		</div>
-		<button onclick={load} class="text-fg-dim hover:text-fg text-xs">Refresh</button>
+		<button data-card-detail onclick={load} class="text-fg-dim hover:text-fg text-xs">Refresh</button>
 	</div>
 	{#if error}
 		<p class="text-coral {pad} py-3 text-xs">{error}</p>

@@ -17,6 +17,8 @@
 	import EmergencyPanel from '$lib/components/EmergencyPanel.svelte';
 	import SurveyPanel from '$lib/components/SurveyPanel.svelte';
 	import ContactPanel from '$lib/components/ContactPanel.svelte';
+	import CardToggle from '$lib/components/CardToggle.svelte';
+	import { cardOpen } from '$lib/card-open.svelte';
 	import ChannelsPanel from '$lib/components/ChannelsPanel.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import WindowToggle from '$lib/components/WindowToggle.svelte';
@@ -348,6 +350,18 @@
 		blocks.filter((b) => b.reason !== 'purged' && b.kind === 'allow')
 	);
 	const purgedEntries = $derived(blocks.filter((b) => b.reason === 'purged'));
+
+	// Every card can be collapsed; each remembers its state in this browser.
+	const cards = {
+		scrub: cardOpen('scrub'),
+		bridges: cardOpen('bridges'),
+		moved: cardOpen('moved'),
+		injectors: cardOpen('injectors'),
+		known: cardOpen('known'),
+		blocked: cardOpen('blocked'),
+		dismissed: cardOpen('dismissed'),
+		purged: cardOpen('purged'),
+	};
 </script>
 
 <Seo title="Admin" description="Restricted administration console for this Ridgeline instance." path="/admin" />
@@ -382,8 +396,8 @@
 		{/if}
 
 		<!-- Manual node scrub: delete a node + all its data by public key -->
-		<div class="panel mt-4 px-5 py-4">
-			<div class="label normal-case text-fg-faint mb-1">Scrub node by key</div>
+		<div class="panel mt-4 px-5 py-4" data-card-closed={cards.scrub.closedAttr}>
+			<div class="label normal-case text-fg-faint mb-1"><CardToggle card={cards.scrub}>Scrub node by key</CardToggle></div>
 			<p class="text-fg-faint mb-3 text-xs">
 				Permanently delete a node and all of its stored data points (its adverts + node row), along
 				with any ownership claim, notes, private location and location shares attached to it. Paste
@@ -447,10 +461,10 @@
 
 			<!-- RF bridges -->
 			{#if visibleBridges.length > 0}
-			<section class="panel rise mt-6">
+			<section class="panel rise mt-6" data-card-closed={cards.bridges.closedAttr}>
 				<div class="border-line/70 flex items-center gap-2.5 border-b px-5 py-3.5">
-					<h2 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">RF bridge candidates</h2>
-					<span class="label normal-case text-fg-faint">nodes funnelling never-heard-direct traffic in</span>
+					<CardToggle card={cards.bridges}><h2 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">RF bridge candidates</h2></CardToggle>
+					<span data-card-detail class="label normal-case text-fg-faint">nodes funnelling never-heard-direct traffic in</span>
 					<span class="label ml-auto tnum">{visibleBridges.length}</span>
 				</div>
 				{#if true}
@@ -577,10 +591,10 @@
 
 			<!-- Nodes that stopped being heard directly -->
 			{#if report.migrations.length > 0}
-				<section class="panel rise mt-6">
+				<section class="panel rise mt-6" data-card-closed={cards.moved.closedAttr}>
 					<div class="border-line/70 flex items-center gap-2.5 border-b px-5 py-3.5">
-						<h2 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">Moved behind a bridge</h2>
-						<span class="label normal-case text-fg-faint"
+						<CardToggle card={cards.moved}><h2 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">Moved behind a bridge</h2></CardToggle>
+						<span data-card-detail class="label normal-case text-fg-faint"
 							>nodes that stopped being heard directly and now arrive through a bridge</span
 						>
 						<span class="label ml-auto tnum">{report.migrations.length}</span>
@@ -610,10 +624,10 @@
 
 			<!-- MQTT injectors -->
 			{#if (report.injectors?.length ?? 0) > 0}
-			<section class="panel rise mt-6">
+			<section class="panel rise mt-6" data-card-closed={cards.injectors.closedAttr}>
 				<div class="border-line/70 flex items-center gap-2.5 border-b px-5 py-3.5">
-					<h2 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">MQTT injector candidates</h2>
-					<span class="label normal-case text-fg-faint">observers that are the sole source of nodes</span>
+					<CardToggle card={cards.injectors}><h2 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">MQTT injector candidates</h2></CardToggle>
+					<span data-card-detail class="label normal-case text-fg-faint">observers that are the sole source of nodes</span>
 					<span class="label ml-auto tnum">{report.injectors?.length ?? 0}</span>
 				</div>
 				{#if true}
@@ -663,10 +677,10 @@
 
 		<!-- Known bridges: real, sanctioned, and deliberately kept -->
 		{#if knownEntries.length > 0}
-			<section class="panel rise mt-6">
+			<section class="panel rise mt-6" data-card-closed={cards.known.closedAttr}>
 				<div class="border-line/70 flex items-center gap-2.5 border-b px-5 py-3.5">
-					<h2 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">Known bridges</h2>
-					<span class="label normal-case text-fg-faint"
+					<CardToggle card={cards.known}><h2 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">Known bridges</h2></CardToggle>
+					<span data-card-detail class="label normal-case text-fg-faint"
 						>bridges you run on purpose — still detected and listed, nothing blocked</span
 					>
 					<span class="label ml-auto tnum">{knownEntries.length}</span>
@@ -702,10 +716,10 @@
 
 		<!-- Blocked: traffic is actually being dropped -->
 		{#if blockedEntries.length > 0}
-		<section class="panel rise mt-6">
+		<section class="panel rise mt-6" data-card-closed={cards.blocked.closedAttr}>
 			<div class="border-line/70 flex items-center gap-2.5 border-b px-5 py-3.5">
-				<h2 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">Blocked</h2>
-				<span class="label normal-case text-fg-faint">dropped at ingest and hidden from the site</span>
+				<CardToggle card={cards.blocked}><h2 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">Blocked</h2></CardToggle>
+				<span data-card-detail class="label normal-case text-fg-faint">dropped at ingest and hidden from the site</span>
 				<span class="label ml-auto tnum">{blockedEntries.length}</span>
 			</div>
 			<div class="divide-line/40 divide-y">
@@ -727,10 +741,10 @@
 
 		<!-- Dismissed: nothing is blocked; detection is just told to stop asking -->
 		{#if dismissedEntries.length > 0}
-		<section class="panel rise mt-6">
+		<section class="panel rise mt-6" data-card-closed={cards.dismissed.closedAttr}>
 			<div class="border-line/70 flex items-center gap-2.5 border-b px-5 py-3.5">
-				<h2 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">Dismissed</h2>
-				<span class="label normal-case text-fg-faint">confirmed not a bridge — excluded from detection, nothing is blocked</span>
+				<CardToggle card={cards.dismissed}><h2 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">Dismissed</h2></CardToggle>
+				<span data-card-detail class="label normal-case text-fg-faint">confirmed not a bridge — excluded from detection, nothing is blocked</span>
 				<span class="label ml-auto tnum">{dismissedEntries.length}</span>
 			</div>
 			<div class="divide-line/40 divide-y">
@@ -752,10 +766,10 @@
 
 		<!-- Purged (deleted + still blocked so they can't re-ingest) -->
 		{#if purgedEntries.length > 0}
-			<section class="panel rise mt-6">
+			<section class="panel rise mt-6" data-card-closed={cards.purged.closedAttr}>
 				<div class="border-line/70 flex items-center gap-2.5 border-b px-5 py-3.5">
-					<h2 data-caps class="font-display text-fg-dim text-sm font-700 tracking-wide uppercase">Purged</h2>
-					<span class="label normal-case text-fg-faint">deleted · still blocked so they can't re-ingest</span>
+					<CardToggle card={cards.purged}><h2 data-caps class="font-display text-fg-dim text-sm font-700 tracking-wide uppercase">Purged</h2></CardToggle>
+					<span data-card-detail class="label normal-case text-fg-faint">deleted · still blocked so they can't re-ingest</span>
 					<span class="label ml-auto tnum">{purgedEntries.length}</span>
 				</div>
 				<div class="divide-line/40 divide-y">

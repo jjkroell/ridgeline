@@ -5,6 +5,8 @@
 	// of it is hidden and nothing on the channel triggers anything; the code,
 	// the monitoring list and everyone's alert settings are kept for when it's
 	// turned back on. Shared by /admin and /m/admin like SeasonsPanel.
+	import CardToggle from './CardToggle.svelte';
+	import { cardOpen } from '$lib/card-open.svelte';
 	import { auth } from '$lib/auth.svelte';
 	import { env } from '$lib/env.svelte';
 	import { sos } from '$lib/sos.svelte';
@@ -37,12 +39,13 @@
 			busy = false;
 		}
 	}
+	const card = cardOpen('emergency');
 </script>
 
-<section class={shell}>
+<section class={shell} data-card-closed={card.closedAttr}>
 	<div class="border-line/70 border-b {pad} {compact ? 'py-3' : 'py-3.5'}">
-		<h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">EMERGENCY CHANNEL</h2>
-		<p class="text-fg-dim mt-1 text-xs">
+		<CardToggle {card}><h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">EMERGENCY CHANNEL</h2></CardToggle>
+		<p data-card-detail class="text-fg-dim mt-1 text-xs">
 			Ridgeline’s monitoring of <span class="font-mono">#mayday</span>, for everyone. #sos is no longer monitored.
 		</p>
 	</div>

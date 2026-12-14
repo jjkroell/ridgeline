@@ -147,12 +147,15 @@ An "unknown command" reply means you are on a stock repeater build — every
 <p><code>bridge_enabled</code> defaults to <b>on</b>, so the bridge is live immediately.
 Wiring: TX&harr;RX crossed, shared ground, 115200 8N1, same build at both ends.</p>`;
 
-const BUZZER_NOTE = `<h4>Why the buzzer is compiled out</h4>
-<p>Muting the buzzer in the app does not keep a T1000-E quiet: a device that has saved its settings ignores
-the build's default, and some beeps escape the mute anyway (MeshCore issue #2233). This build removes the
-buzzer code entirely, so there is nothing left to beep.</p>
-<p>Check: the build contains none of the buzzer tunes (<code>Startup</code>, <code>MsgRcv3</code>,
-<code>kerplop</code>). Use the BLE build with the phone app, the USB build with a computer.</p>`;
+const BUZZER_NOTE = `<h4>Which one?</h4>
+<p><b>no-buzzer</b> removes the buzzer code entirely, so there is nothing left to beep. Check: it contains none
+of the buzzer tunes (<code>Startup</code>, <code>MsgRcv3</code>, <code>kerplop</code>).</p>
+<p><b>buzzer-mute-fix</b> keeps the buzzer and fixes muting it, for anyone who wants the sounds available.
+The tunes are still in this build.</p>
+<p>Muting the buzzer in the app is not enough on stock firmware: a device that has saved its settings ignores
+the build's default, and some beeps escape the mute anyway (MeshCore issue #2233).</p>
+<p>Each file is one image for both the phone app (BLE) and a computer (USB).</p>
+<p>Thanks to <b>Mike, VA7MLZ</b>, who provided these builds.</p>`;
 
 const OBS_VERIFY = `<h4>Verify after flashing</h4>
 <p>Packet logging writes decoded RF packets to the serial console — that stream is
@@ -224,32 +227,18 @@ const DATA = [
   },
   {
     title: 'Seeed T1000-E Companion — buzzer off',
-    sub: 'Buzzer compiled out · MeshCore companion-v1.19.0',
+    sub: 'BLE + USB in one image · MeshCore companion v1.19.0 · builds courtesy of Mike, VA7MLZ',
     files: [
-      { n:'t1000e_companion_radio_ble-v1.19.0-buzzer-off.uf2', s:'658 KB', md5:'7afe4b546f1f',
-        tags:[['1.19.0','ok'],['BLE',''],['drag/drop','']],
-        kv:[['Build env','t1000e_companion_radio_ble'],['Source tag','companion-v1.19.0'],
-            ['Flags','-UPIN_BUZZER -UPIN_BUZZER_EN'],
-            ['Flash used','336,804 / 708,608 B (47.5%)'],['RAM used','145,804 / 235,520 B (61.9%)'],
-            ['Built','2026-12-03'],['Size','673,792 bytes'],['MD5','7afe4b546f1f…']],
+      { n:'t1000e_companion_ble-usb-v1.19.0-no-buzzer.uf2', s:'659 KB', md5:'0aec20692629', rec:true,
+        tags:[['1.19.0','ok'],['no buzzer',''],['drag/drop','']],
+        kv:[['Device','Seeed T1000-E'],['Firmware','MeshCore companion v1.19.0'],['Buzzer','Compiled out (no tunes in the image)'],
+            ['Interfaces','BLE + USB'],['Provided by','Mike, VA7MLZ'],['Built','2026-12-03'],['Size','674,816 bytes'],['MD5','0aec20692629…']],
         extra: UF2 + BUZZER_NOTE },
-      { n:'t1000e_companion_radio_ble-v1.19.0-buzzer-off.zip', s:'330 KB', md5:'3a02b8d59dbf',
-        tags:[['1.19.0','ok'],['BLE',''],['DFU','']],
-        kv:[['Build env','t1000e_companion_radio_ble'],['Source tag','companion-v1.19.0'],
-            ['Flags','-UPIN_BUZZER -UPIN_BUZZER_EN'],['Size','337,607 bytes'],['MD5','3a02b8d59dbf…']],
-        extra: ZIP + BUZZER_NOTE },
-      { n:'t1000e_companion_radio_usb-v1.19.0-buzzer-off.uf2', s:'647 KB', md5:'6b2ee2eafda6',
-        tags:[['1.19.0','ok'],['USB',''],['drag/drop','']],
-        kv:[['Build env','t1000e_companion_radio_usb'],['Source tag','companion-v1.19.0'],
-            ['Flags','-UPIN_BUZZER -UPIN_BUZZER_EN'],
-            ['Flash used','331,132 / 708,608 B (46.7%)'],['RAM used','141,372 / 235,520 B (60.0%)'],
-            ['Built','2026-12-03'],['Size','662,528 bytes'],['MD5','6b2ee2eafda6…']],
-        extra: UF2 + BUZZER_NOTE },
-      { n:'t1000e_companion_radio_usb-v1.19.0-buzzer-off.zip', s:'324 KB', md5:'562193aa4ebb',
-        tags:[['1.19.0','ok'],['USB',''],['DFU','']],
-        kv:[['Build env','t1000e_companion_radio_usb'],['Source tag','companion-v1.19.0'],
-            ['Flags','-UPIN_BUZZER -UPIN_BUZZER_EN'],['Size','331,935 bytes'],['MD5','562193aa4ebb…']],
-        extra: ZIP + BUZZER_NOTE }
+      { n:'t1000e_companion_ble-usb-v1.19.0-buzzer-mute-fix.uf2', s:'664 KB', md5:'a3f6a7ee80fa',
+        tags:[['1.19.0','ok'],['mute fix',''],['drag/drop','']],
+        kv:[['Device','Seeed T1000-E'],['Firmware','MeshCore companion v1.19.0'],['Buzzer','Kept, with the mute fixed'],
+            ['Interfaces','BLE + USB'],['Provided by','Mike, VA7MLZ'],['Built','2026-12-03'],['Size','679,424 bytes'],['MD5','a3f6a7ee80fa…']],
+        extra: UF2 + BUZZER_NOTE }
     ]
   },
 ];

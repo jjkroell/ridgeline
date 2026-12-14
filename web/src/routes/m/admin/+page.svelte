@@ -9,7 +9,7 @@
 	import EmailLogPanel from '$lib/components/EmailLogPanel.svelte';
 	import SeasonsPanel from '$lib/components/SeasonsPanel.svelte';
 	import EmergencyPanel from '$lib/components/EmergencyPanel.svelte';
-	import SurveyPanel from '$lib/components/SurveyPanel.svelte';
+	import ContactPanel from '$lib/components/ContactPanel.svelte';
 	import ChannelsPanel from '$lib/components/ChannelsPanel.svelte';
 	import KnownBridgePicker from '$lib/components/KnownBridgePicker.svelte';
 
@@ -153,6 +153,7 @@
 	{:else if !authed}
 		<div class="text-fg-faint py-16 text-center text-sm">Admin access only. Redirecting…</div>
 	{:else}
+		<ContactPanel compact />
 		<div class="mb-3 flex items-center gap-2">
 			<button onclick={runDetect} disabled={detecting} class="border-signal/40 bg-signal/15 text-signal rounded-xl border px-4 py-2 text-sm font-600 disabled:opacity-50">{detecting ? 'Scanning…' : 'Run detection'}</button>
 		</div>
@@ -366,7 +367,6 @@
 			<EmailLogPanel compact />
 			<SeasonsPanel compact />
 			<EmergencyPanel compact />
-			<SurveyPanel compact />
 			<ChannelsPanel compact />
 		</div>
 </div>

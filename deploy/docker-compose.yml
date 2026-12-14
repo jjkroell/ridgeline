@@ -87,6 +87,7 @@ services:
       - "127.0.0.1:8088:80" # ingress, reached via the tunnel
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./maintenance:/srv/maintenance:ro # served while ridgelined is down (Caddyfile handle_errors)
       - caddy-data:/data
       - caddy-config:/config
 

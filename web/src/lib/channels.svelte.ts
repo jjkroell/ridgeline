@@ -1,10 +1,10 @@
 // User's group channels, persisted to localStorage. Channels live only in the
 // browser — keys never go to the server; GroupText is decrypted client-side
 // (see channel-crypto.ts). The well-known Public channel is added by default
-// but can be removed like any other. #mayday, the mesh's emergency channel, is
+// but can be removed like any other. #sos, the mesh's emergency channel, is
 // permanent while an admin has the emergency integration switched on (see
-// setEmergency): every browser carries it and it cannot be removed. Until
-// v0.24.88 that was #sos, which browsers keep as an ordinary channel (id 'sos').
+// setEmergency): every browser carries it and it cannot be removed. (From
+// v0.24.88 it was #mayday, never switched on; the survey brought #sos back.)
 import { deriveHashtagKey, channelHashByte, decryptGroupText } from './channel-crypto';
 
 export type ChannelType = 'public' | 'hashtag' | 'private';
@@ -40,21 +40,21 @@ function publicChannel(): Channel {
 	};
 }
 
-/** id of the emergency channel (#mayday), permanent while the integration is on. */
-export const SOS_ID = 'mayday';
+/** id of the emergency channel (#sos), permanent while the integration is on. */
+export const SOS_ID = 'sos';
 
 function sosChannel(): Channel {
 	const keyHex = deriveHashtagKey(SOS_ID);
 	return { id: SOS_ID, name: '#' + SOS_ID, type: 'hashtag', keyHex, hashByte: channelHashByte(keyHex) };
 }
 
-/** A channel the user cannot remove: #mayday, while the integration is on. */
+/** A channel the user cannot remove: #sos, while the integration is on. */
 export function isPermanent(c: Pick<Channel, 'id'> | null | undefined): boolean {
 	return c?.id === SOS_ID && channels.emergency;
 }
 
-// Put #mayday in a saved list that lacks it — right after Public when that is
-// there, else first — replacing a '#mayday' the user added by hand before it was
+// Put #sos in a saved list that lacks it — right after Public when that is
+// there, else first — replacing a '#sos' the user added by hand before it was
 // built in (same key), so it never shows twice.
 function withSOS(list: Channel[]): Channel[] {
 	const sos = sosChannel();
@@ -91,7 +91,7 @@ function normalize(c: Partial<Channel>): Channel | null {
 
 class Channels {
 	list = $state<Channel[]>([publicChannel()]);
-	/** The admin's emergency switch (env.emergency): #mayday is built in while on. */
+	/** The admin's emergency switch (env.emergency): #sos is built in while on. */
 	emergency = $state(false);
 	// Per-channel reader sort direction, keyed by channel id.
 	sortById = $state<Record<string, SortDir>>({});
@@ -193,7 +193,7 @@ class Channels {
 		return null;
 	}
 
-	/** The integration switched on: add #mayday where it's missing (and keep it). */
+	/** The integration switched on: add #sos where it's missing (and keep it). */
 	setEmergency(on: boolean) {
 		this.init();
 		this.emergency = on;

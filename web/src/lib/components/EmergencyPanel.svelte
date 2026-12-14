@@ -1,10 +1,12 @@
 <script lang="ts">
-	// Admin → Emergency channel: the one switch for the #mayday integration —
-	// the guide (/mayday), the built-in channel with its cards and monitoring
+	// Admin → Emergency channel: the one switch for the #sos integration —
+	// the guide (/sos), the built-in channel with its cards and monitoring
 	// list, the red pulse, map rings, browser alarms and alert emails. Off, all
 	// of it is hidden and nothing on the channel triggers anything; the code,
 	// the monitoring list and everyone's alert settings are kept for when it's
 	// turned back on. Shared by /admin and /m/admin like SeasonsPanel.
+	import CardToggle from './CardToggle.svelte';
+	import { cardOpen } from '$lib/card-open.svelte';
 	import { auth } from '$lib/auth.svelte';
 	import { env } from '$lib/env.svelte';
 	import { sos } from '$lib/sos.svelte';
@@ -23,7 +25,7 @@
 
 	async function set(v: boolean) {
 		if (busy) return;
-		if (!v && !confirm('Turn off #mayday? Alerts, alert emails, map rings, the monitoring list and the guide stop for everyone. Settings are kept.'))
+		if (!v && !confirm('Turn off #sos? Alerts, alert emails, map rings, the monitoring list and the guide stop for everyone. Settings are kept.'))
 			return;
 		busy = true;
 		error = '';
@@ -37,26 +39,27 @@
 			busy = false;
 		}
 	}
+	const card = cardOpen('emergency');
 </script>
 
-<section class={shell}>
+<section class={shell} data-card-closed={card.closedAttr}>
 	<div class="border-line/70 border-b {pad} {compact ? 'py-3' : 'py-3.5'}">
-		<h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">EMERGENCY CHANNEL</h2>
-		<p class="text-fg-dim mt-1 text-xs">
-			Ridgeline’s monitoring of <span class="font-mono">#mayday</span>, for everyone. #sos is no longer monitored.
+		<CardToggle {card}><h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">EMERGENCY CHANNEL</h2></CardToggle>
+		<p data-card-detail class="text-fg-dim mt-1 text-xs">
+			Ridgeline’s monitoring of <span class="font-mono">#sos</span>, for everyone.
 		</p>
 	</div>
 	<div class="flex items-center gap-3 {pad} py-3">
 		<div class="min-w-0 flex-1">
 			<div class="text-fg text-sm font-600">
-				#mayday integration <span class="font-400 {on ? 'text-coral' : 'text-fg-faint'}">· {on ? 'on' : 'off'}</span>
+				#sos integration <span class="font-400 {on ? 'text-coral' : 'text-fg-faint'}">· {on ? 'on' : 'off'}</span>
 			</div>
 			<div class="text-fg-faint text-xs leading-relaxed">
 				{#if on}
 					Live: the guide, the built-in channel and its monitoring list, the red pulse, map rings, browser alarms
 					and alert emails to opted-in accounts.
 				{:else}
-					Off: all of it is hidden and nothing on #mayday triggers anything. The monitoring list and everyone’s
+					Off: all of it is hidden and nothing on #sos triggers anything. The monitoring list and everyone’s
 					alert settings are kept.
 				{/if}
 			</div>
@@ -64,7 +67,7 @@
 		<button
 			role="switch"
 			aria-checked={on}
-			aria-label="#mayday integration"
+			aria-label="#sos integration"
 			disabled={busy || !env.loaded}
 			onclick={() => set(!on)}
 			class="relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-50 {on

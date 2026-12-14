@@ -1,0 +1,236 @@
+<script lang="ts">
+	// One Contact us conversation, admins only: their message, notes among the
+	// admins, our emailed replies and their emailed answers, oldest first. One
+	// admin answers with "Reply via email"; the reply is kept here so the others
+	// see what was sent. The sender's email address never reaches the browser.
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import PageHeader from '$lib/components/PageHeader.svelte';
+	import Seo from '$lib/components/Seo.svelte';
+	import ContactReplyPanel from '$lib/components/ContactReplyPanel.svelte';
+	import { adminContact, type ContactPost, type ContactThread } from '$lib/api';
+	import { ago } from '$lib/format';
+	import { auth } from '$lib/auth.svelte';
+	import { confirmer } from '$lib/confirm.svelte';
+
+	$effect(() => {
+		if (auth.ready && !auth.isAdmin) goto('/');
+	});
+
+	const id = $derived(Number(page.params.id));
+	let thread = $state<ContactThread | null>(null);
+	let posts = $state<ContactPost[]>([]);
+	let canEmail = $state(false);
+	let repliesReturn = $state(false);
+	let err = $state('');
+
+	async function load() {
+		try {
+			const r = await adminContact.get(id);
+			thread = r.thread;
+			posts = r.posts;
+			canEmail = r.canEmail;
+			repliesReturn = r.repliesReturn;
+			err = '';
+		} catch (e) {
+			err = e instanceof Error && e.message.endsWith('404') ? 'not found' : e instanceof Error ? e.message : String(e);
+		}
+	}
+	$effect(() => {
+		if (auth.ready && auth.isAdmin) {
+			id;
+			load();
+		}
+	});
+
+	const original = $derived(posts.find((p) => p.kind === 'message')?.body ?? '');
+	const fullDate = (iso: string) => new Date(iso).toLocaleString();
+
+	// Internal note.
+	let note = $state('');
+	let noting = $state(false);
+	let noteErr = $state('');
+	async function addNote(e: Event) {
+		e.preventDefault();
+		noting = true;
+		noteErr = '';
+		try {
+			const p = await adminContact.note(auth.csrf, id, note);
+			posts = [...posts, p];
+			note = '';
+		} catch (e) {
+			noteErr = e instanceof Error ? e.message : String(e);
+		} finally {
+			noting = false;
+		}
+	}
+
+	// Reply via email.
+	let answer = $state('');
+	let emailOpen = $state(false);
+	let sending = $state(false);
+	let sendErr = $state('');
+	async function sendReply() {
+		const ok = await confirmer.ask({
+			title: `Email this to ${thread?.name || 'the sender'}?`,
+			message: 'It is sent from the site, signed with your display name, and kept here for the other admins.',
+			confirmLabel: 'Send email'
+		});
+		if (!ok) return;
+		sending = true;
+		sendErr = '';
+		try {
+			await adminContact.reply(auth.csrf, id, answer);
+			answer = '';
+			emailOpen = false;
+			await load();
+		} catch (e) {
+			sendErr = e instanceof Error ? e.message : String(e);
+		} finally {
+			sending = false;
+		}
+	}
+
+	async function setWaiting(waiting: boolean) {
+		try {
+			await adminContact.setWaiting(auth.csrf, id, waiting);
+			await load();
+		} catch (e) {
+			err = e instanceof Error ? e.message : String(e);
+		}
+	}
+	async function remove() {
+		const ok = await confirmer.ask({
+			title: 'Delete this conversation?',
+			message: 'Their message, every note and every reply are removed for all admins. This cannot be undone.',
+			confirmLabel: 'Delete',
+			danger: true
+		});
+		if (!ok) return;
+		try {
+			await adminContact.remove(auth.csrf, id);
+			goto('/admin');
+		} catch (e) {
+			err = e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	const kindLabel: Record<ContactPost['kind'], string> = {
+		message: 'Their message',
+		note: 'Note · admins only, not sent',
+		reply: '✉ Emailed to them',
+		inbound: '✉ Their email reply'
+	};
+	const kindStyle: Record<ContactPost['kind'], string> = {
+		message: 'border-amber/40 bg-amber/5',
+		note: 'border-line/60',
+		reply: 'border-signal/40 bg-signal/5',
+		inbound: 'border-amber/40 bg-amber/5'
+	};
+</script>
+
+<Seo title="Contact message — Admin" description="A Contact us message (admins only)." path={`/admin/contact/${id}`} />
+
+<PageHeader eyebrow="Admin · Contact messages" title={thread?.subject || (err ? 'Message not found' : '…')}>
+	<a href="/admin" class="label hover:text-signal transition-colors">← Admin</a>
+</PageHeader>
+
+<div class="max-w-4xl px-6 py-6 md:px-10">
+	{#if !auth.ready || (auth.isAdmin && !thread && !err)}
+		<p class="text-fg-faint text-sm">Loading…</p>
+	{:else if !auth.isAdmin}
+		<p class="text-fg-faint text-sm">Admin access only. Redirecting…</p>
+	{:else if err && !thread}
+		<p class="text-fg-dim text-sm">{err === 'not found' ? 'This message doesn’t exist or was deleted.' : err}</p>
+		<a href="/admin" class="text-signal mt-3 inline-block text-sm hover:underline">Back to the admin console</a>
+	{:else if thread}
+		{@const t = thread}
+		<div class="border-amber/40 bg-amber/5 mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[var(--radius)] border px-4 py-3 text-sm">
+			<span class="text-fg font-600">{t.name || 'No name given'}</span>
+			{#if t.userId}
+				<span class="bg-signal/15 text-signal rounded-full px-2 py-0.5 text-[0.65rem] font-600" title="Sent while signed in"
+					>Member · {t.userName}</span
+				>
+			{:else}
+				<span class="text-fg-faint text-[0.65rem]">not signed in</span>
+			{/if}
+			<!-- No address or mailto link: answers go out through "Reply via email"
+			     so they're kept here for the other admins. -->
+			<span class="text-fg-faint text-xs" title={fullDate(t.createdAt)}>sent {ago(t.createdAt)}</span>
+			<span class="ml-auto text-xs font-600 {t.waiting ? 'text-amber' : 'text-signal'}">
+				{t.waiting
+					? t.lastInboundAt && t.replies
+						? `They replied ${ago(t.lastInboundAt)} · waiting on us`
+						: 'Not answered yet'
+					: t.replies
+						? `Answered${t.replies > 1 ? ` (${t.replies} replies)` : ''} · ${ago(t.repliedAt)}`
+						: 'Marked handled'}
+			</span>
+			{#if canEmail}
+				<button
+					onclick={() => (emailOpen = true)}
+					class="bg-signal text-ink rounded-[var(--radius)] px-3 py-1 text-xs font-700"
+					title="Write an answer that is emailed to the sender and kept here"
+					>✉ Reply via email{answer.trim() && !emailOpen ? ' (draft)' : ''}</button
+				>
+			{:else}
+				<span class="text-fg-faint text-xs" title="Email isn’t set up on this server">Email replies unavailable</span>
+			{/if}
+		</div>
+
+		{#if err}<p class="text-coral mb-3 text-sm">{err}</p>{/if}
+
+		<ol class="space-y-3">
+			{#each posts as p (p.id)}
+				<li class="rounded-[var(--radius)] border px-4 py-3 {kindStyle[p.kind]}">
+					<div class="mb-1.5 flex flex-wrap items-baseline gap-x-3 text-xs">
+						<span class="font-600 {p.kind === 'reply' ? 'text-signal' : p.kind === 'note' ? 'text-fg-dim' : 'text-amber'}">{kindLabel[p.kind]}</span>
+						<span class="text-fg-dim">{p.kind === 'note' || p.kind === 'reply' ? p.author || 'an admin' : t.name || 'the sender'}</span>
+						<span class="text-fg-faint ml-auto" title={fullDate(p.createdAt)}>{ago(p.createdAt)}</span>
+					</div>
+					<p class="text-fg text-sm leading-relaxed break-words whitespace-pre-wrap">{p.body}</p>
+				</li>
+			{/each}
+		</ol>
+
+		<form onsubmit={addNote} class="mt-6">
+			<h3 class="label mb-2">Note · admins only, not sent</h3>
+			<textarea
+				bind:value={note}
+				rows={3}
+				maxlength={10000}
+				placeholder="Discuss with the other admins: who's answering, what you found…"
+				class="bg-ink-2 text-fg focus:border-signal w-full rounded-[var(--radius)] border border-transparent px-3 py-2 text-sm outline-none"
+			></textarea>
+			{#if noteErr}<p class="text-coral mt-1 text-sm">{noteErr}</p>{/if}
+			<div class="mt-2 flex flex-wrap items-center gap-3">
+				<button
+					disabled={noting || !note.trim()}
+					class="bg-signal/15 text-signal border-signal/40 hover:bg-signal/25 rounded-[var(--radius)] border px-3 py-1.5 text-sm font-600 disabled:opacity-40"
+					>{noting ? 'Adding…' : 'Add note'}</button
+				>
+				<span class="text-fg-faint ml-auto flex flex-wrap gap-4 text-xs">
+					{#if t.waiting}
+						<button type="button" onclick={() => setWaiting(false)} class="hover:text-fg" title="Nothing more to do: answered another way, or spam"
+							>Mark handled</button
+						>
+					{:else}
+						<button type="button" onclick={() => setWaiting(true)} class="hover:text-fg">Mark waiting on us</button>
+					{/if}
+					<button type="button" onclick={remove} class="hover:text-coral">Delete</button>
+				</span>
+			</div>
+		</form>
+
+		<ContactReplyPanel
+			bind:open={emailOpen}
+			bind:draft={answer}
+			toName={t.name}
+			{original}
+			{repliesReturn}
+			{sending}
+			error={sendErr}
+			onsend={sendReply}
+		/>
+	{/if}
+</div>

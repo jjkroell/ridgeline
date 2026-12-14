@@ -34,7 +34,36 @@
 		respond 404
 	}
 
+	# A preview of the maintenance page, so it can be checked while the site is up.
+	handle /__maintenance {
+		root * /srv/maintenance
+		rewrite * /index.html
+		header Cache-Control "no-store"
+		file_server
+	}
+
 	handle {
 		reverse_proxy ridgelined:8080
+	}
+
+	# While ridgelined isn't answering (a deploy swap, a database conversion, a
+	# crash), Caddy's 502 becomes the maintenance page (deploy/maintenance/),
+	# and the API answers a plain 503 the app's fetches and the live socket
+	# already retry. Retry-After and no-store keep Cloudflare and browsers
+	# from holding on to it once the site is back.
+	handle_errors 502 503 504 {
+		header Cache-Control "no-store"
+		header Retry-After "30"
+		@api path /api/*
+		handle @api {
+			respond `{"error":"Ridgeline is being upgraded; back in a few minutes"}` 503
+		}
+		handle {
+			root * /srv/maintenance
+			rewrite * /index.html
+			file_server {
+				status 503
+			}
+		}
 	}
 }

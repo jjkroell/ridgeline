@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!--
+  Ridgeline's maintenance page. Caddy serves it (status 503) whenever the
+  daemon isn't answering: a deploy swap, a database conversion, a crash.
+  Self-contained on purpose: no scripts, fonts or images from the app, which
+  is the thing that's down. Preview it any time at /__maintenance.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="30">
+<title>Ridgeline · Back in a few minutes</title>
+<style>
+	:root { color-scheme: dark; }
+	* { box-sizing: border-box; }
+	html, body { height: 100%; margin: 0; }
+	body {
+		display: grid; place-items: center; padding: 24px;
+		background: radial-gradient(1200px 600px at 20% -10%, #12233b 0%, transparent 60%), #05070b;
+		color: #e6ebf2;
+		font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	}
+	main {
+		width: min(34rem, 100%); padding: 32px 30px;
+		background: #0d1117; border: 1px solid #1f2733; border-radius: 16px;
+		box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
+	}
+	.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
+	.brand svg { flex: none; }
+	.brand b { font-weight: 700; letter-spacing: .08em; font-size: 15px; }
+	.brand span { display: block; color: #8b96a5; font-size: 12px; letter-spacing: .02em; }
+	h1 { margin: 0 0 10px; font-size: 26px; line-height: 1.2; letter-spacing: -.01em; }
+	p { margin: 0 0 12px; color: #b4bfcc; }
+	.status {
+		display: flex; align-items: center; gap: 10px; margin: 20px 0 4px; padding: 11px 14px;
+		background: #0a84ff14; border: 1px solid #0a84ff40; border-radius: 10px; color: #cfe3ff; font-size: 14px;
+	}
+	.dot { width: 9px; height: 9px; border-radius: 50%; background: #0a84ff; flex: none; animation: pulse 1.6s ease-in-out infinite; }
+	@keyframes pulse { 50% { opacity: .25; } }
+	@media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+	.small { color: #8b96a5; font-size: 13px; margin-top: 18px; }
+	a { color: #4da3ff; }
+</style>
+</head>
+<body>
+<main>
+	<div class="brand" aria-hidden="true">
+		<svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+			<path d="M3 26 L11 15 L17 21 L24 9 L31 22" stroke="#0a84ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+			<circle cx="11" cy="15" r="2.4" fill="#e6ebf2"/><circle cx="17" cy="21" r="2.4" fill="#e6ebf2"/>
+			<circle cx="24" cy="9" r="2.8" fill="#ffb340"/>
+		</svg>
+		<div><b>RIDGELINE</b><span>MeshCore Observatory</span></div>
+	</div>
+	<h1>Back in a few minutes</h1>
+	<p>Ridgeline is being upgraded. The site will be back shortly, with everything you saw before.</p>
+	<p>The mesh itself isn't affected: your radios, repeaters and channels keep working. Only this website is paused.</p>
+	<div class="status" role="status"><span class="dot"></span>This page checks again every 30 seconds.</div>
+	<p class="small">In an emergency, call 911.</p>
+</main>
+</body>
+</html>

@@ -773,7 +773,7 @@ export interface DiscoveredChannels {
   confirmed: number;
 }
 
-/** An account that says it monitors #mayday, under its radio's name. */
+/** An account that says it monitors #sos, under its radio's name. */
 export interface SOSMonitor {
   name: string;
   /** When it was switched on. */
@@ -784,9 +784,9 @@ export interface SOSRoster {
   enabled?: boolean;
   channel: string;
   monitors: SOSMonitor[];
-  /** When the newest #mayday message with an emergency word was heard ("" if none in 12 h). */
+  /** When the newest #sos message with an emergency word was heard ("" if none in 12 h). */
   lastAlert?: string;
-  /** Who sent #mayday alerts in the last 12 h, newest first (the maps ring their nodes). */
+  /** Who sent #sos alerts in the last 12 h, newest first (the maps ring their nodes). */
   alerts?: { sender: string; at: string }[];
   /** Newest alert an admin marked resolved ("" if none); lastAlert already leaves resolved ones out. */
   clearedAt?: string;
@@ -860,7 +860,7 @@ export const api = {
     get<LiveEvent[]>(`/api/channels/recent?since=${sinceSec}`),
   /** Hashtag channels confirmed on the mesh by decryption, plus candidate counts. */
   discoveredChannels: () => get<DiscoveredChannels>(`/api/channels/discovered`),
-  /** Who monitors #mayday (by name), and its alert state. */
+  /** Who monitors #sos (by name), and its alert state. */
   sosMonitors: () => get<SOSRoster>(`/api/channels/sos`),
   /**
    * Submit a hashtag name to the shared discovery pool (best-effort; open to
@@ -896,14 +896,14 @@ export interface AuthUser {
   isOwner: boolean;
   /** Whether the account's email address has been confirmed. */
   emailVerified: boolean;
-  /** Opted in to an email when an emergency word is heard on #mayday. */
+  /** Opted in to an email when an emergency word is heard on #sos. */
   sosAlerts: boolean;
-  /** …including #mayday messages that say they're a test. */
+  /** …including #sos messages that say they're a test. */
   sosAlertTests: boolean;
   /** When sosAlerts / sosAlertTests last changed (absent: never recorded). */
   sosAlertsAt?: string;
   sosAlertTestsAt?: string;
-  /** Listed publicly as monitoring #mayday… */
+  /** Listed publicly as monitoring #sos… */
   sosMonitor: boolean;
   /** …with this radio (its name; kept while off; "" if never set). */
   sosMonitorName: string;
@@ -994,13 +994,13 @@ export const account = {
   /** Change display name; returns the updated account. */
   updateProfile: (csrf: string, displayName: string) =>
     mutate<AuthUser>("/api/account/profile", "PUT", csrf, { displayName }),
-  /** Turn #mayday alert emails on or off; returns the updated account. */
+  /** Turn #sos alert emails on or off; returns the updated account. */
   setSOSAlerts: (csrf: string, enabled: boolean) =>
     mutate<AuthUser>("/api/account/sos-alerts", "PUT", csrf, { enabled }),
-  /** Include #mayday test messages in those emails; returns the updated account. */
+  /** Include #sos test messages in those emails; returns the updated account. */
   setSOSAlertTests: (csrf: string, tests: boolean) =>
     mutate<AuthUser>("/api/account/sos-alerts", "PUT", csrf, { tests }),
-  /** Go on or off the public #mayday monitoring list; returns the updated account. */
+  /** Go on or off the public #sos monitoring list; returns the updated account. */
   setSOSMonitor: (csrf: string, enabled: boolean, name: string) =>
     mutate<AuthUser>("/api/account/sos-monitor", "PUT", csrf, { enabled, name }),
   /** Change password after re-authenticating with the current one. */
@@ -1371,7 +1371,7 @@ export const locationShares = {
 };
 
 /** Admin member management (session-admin gated). */
-/** Admin: mark a #mayday alert resolved — clears the map ring on the sender's
+/** Admin: mark a #sos alert resolved — clears the map ring on the sender's
  *  node for everyone until they send another alert. */
 export const adminSos = {
   resolve: (csrf: string, sender: string) =>
@@ -1394,28 +1394,49 @@ export const adminSeason = {
     mutate<{ season: string }>("/api/admin/season", "POST", csrf, { season }),
 };
 
-/** Admin: a survey's answers, newest first (api/survey.go). */
-export interface SurveyResponse {
+/** A Contact us conversation (admin console). The sender's email address is
+ *  never sent to the browser: answers go out through "Reply via email". */
+export interface ContactThread {
   id: number;
-  createdAt: string;
   userId?: number;
-  /** Short salted hash of the sender's IP: equal = same connection. */
-  group?: string;
-  answers: {
-    used?: string[];
-    monitor?: string;
-    nameOther?: string;
-    features?: string[];
-    concerns?: string;
-    other?: string;
-    email?: string;
-  };
+  /** Their account's display name, when sent while signed in. */
+  userName?: string;
+  name: string;
+  subject: string;
+  createdAt: string;
+  lastAt: string;
+  repliedAt?: string;
+  replies: number;
+  lastInboundAt?: string;
+  /** Needs an answer from us: new, or they emailed back since our reply. */
+  waiting: boolean;
+  posts: number;
 }
-export const adminSurvey = {
-  list: (id: string) => get<{ survey: string; responses: SurveyResponse[] }>(`/api/admin/survey/${id}`),
+/** message = theirs from the form, note = admins only, reply = we emailed it,
+ *  inbound = their emailed answer. */
+export interface ContactPost {
+  id: number;
+  kind: "message" | "note" | "reply" | "inbound";
+  userId?: number;
+  author?: string;
+  body: string;
+  createdAt: string;
+}
+type ContactFlags = { canEmail: boolean; repliesReturn: boolean };
+
+export const adminContact = {
+  list: () => get<{ threads: ContactThread[]; waiting: number } & ContactFlags>("/api/admin/contact"),
+  get: (id: number) => get<{ thread: ContactThread; posts: ContactPost[] } & ContactFlags>(`/api/admin/contact/${id}`),
+  note: (csrf: string, id: number, body: string) =>
+    mutate<ContactPost>(`/api/admin/contact/${id}/notes`, "POST", csrf, { body }),
+  reply: (csrf: string, id: number, body: string) =>
+    mutate<ContactPost>(`/api/admin/contact/${id}/reply`, "POST", csrf, { body }),
+  setWaiting: (csrf: string, id: number, waiting: boolean) =>
+    mutate<{ ok: boolean }>(`/api/admin/contact/${id}/status`, "POST", csrf, { waiting }),
+  remove: (csrf: string, id: number) => mutate<{ ok: boolean }>(`/api/admin/contact/${id}`, "DELETE", csrf),
 };
 
-/** Admin: the emergency-channel (#mayday) integration for everyone — its
+/** Admin: the emergency-channel (#sos) integration for everyone — its
  *  alerts, alert emails, map rings, monitoring list, guide and built-in channel. */
 export const adminEmergency = {
   set: (csrf: string, enabled: boolean) =>

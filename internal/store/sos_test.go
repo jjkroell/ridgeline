@@ -367,41 +367,41 @@ func TestEmergencySwitch(t *testing.T) {
 	}
 }
 
-// A listing from before the move to #mayday (sos_monitor_channel = 'sos') is
-// kept but not shown; switching on lists the account for #mayday afresh.
+// #sos is back: a listing from before the move to #mayday (channel 'sos')
+// counts again under its old name and date, and a #mayday listing is dropped
+// when the database is opened.
 func TestSOSMonitorsPerChannel(t *testing.T) {
-	st := testStore(t)
+	dir := t.TempDir()
+	st, err := Open(dir + "/s.db")
+	if err != nil {
+		t.Fatal(err)
+	}
 	a := monitorUser(t, st, "old@x.ca")
-	if _, err := st.db.Exec(`UPDATE users SET sos_monitor = 1, sos_monitor_name = 'Old', sos_monitor_at = '2026-11-01T00:00:00Z',
-		sos_monitor_channel = 'sos' WHERE id = ?`, a); err != nil {
+	b := monitorUser(t, st, "mayday@x.ca")
+	st.db.Exec(`UPDATE users SET sos_monitor = 1, sos_monitor_name = 'Old', sos_monitor_at = '2026-11-01T00:00:00Z',
+		sos_monitor_channel = 'sos' WHERE id = ?`, a)
+	st.db.Exec(`UPDATE users SET sos_monitor = 1, sos_monitor_name = 'Newer', sos_monitor_at = '2026-12-01T00:00:00Z',
+		sos_monitor_channel = 'mayday' WHERE id = ?`, b)
+	st.Close()
+	if st, err = Open(dir + "/s.db"); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.loadSOSMonitors(); err != nil {
-		t.Fatal(err)
-	}
-	if n := len(st.SOSMonitors()); n != 0 {
-		t.Fatalf("#sos listing shown on #mayday: %d", n)
-	}
-	if u, _, _ := st.GetUserByID(a); u.SOSMonitor {
-		t.Fatal("account shows as monitoring #mayday")
-	}
-	// Off for #mayday leaves the #sos row alone.
-	if err := st.SetSOSMonitor(a, false, ""); err != nil {
-		t.Fatal(err)
-	}
-	var on int
-	st.db.QueryRow(`SELECT sos_monitor FROM users WHERE id = ?`, a).Scan(&on)
-	if on != 1 {
-		t.Fatal("#sos listing cleared")
-	}
-	if err := st.SetSOSMonitor(a, true, "Old"); err != nil {
-		t.Fatal(err)
-	}
+	defer st.Close()
 	m := st.SOSMonitors()
-	if len(m) != 1 || m[0].Since == "2026-11-01T00:00:00Z" {
-		t.Fatalf("#mayday listing = %+v (since must be new)", m)
+	if len(m) != 1 || m[0].Name != "Old" || m[0].Since != "2026-11-01T00:00:00Z" {
+		t.Fatalf("#sos list = %+v, want only the old #sos listing", m)
 	}
 	if u, _, _ := st.GetUserByID(a); !u.SOSMonitor {
-		t.Fatal("account not shown as monitoring")
+		t.Fatal("old #sos account not shown as monitoring")
+	}
+	if u, _, _ := st.GetUserByID(b); u.SOSMonitor || u.SOSMonitorName != "" {
+		t.Fatalf("#mayday listing kept: %+v", u)
+	}
+	// The #mayday account can join #sos like anyone else.
+	if err := st.SetSOSMonitor(b, true, "Newer"); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(st.SOSMonitors()); n != 2 {
+		t.Fatalf("after joining, %d listed", n)
 	}
 }

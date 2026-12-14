@@ -21,8 +21,9 @@
 		{ bytes: 3, mode: 2, ids: '16.6 million' }
 	];
 
-	// Advert intervals: zero-hop in minutes, flood in hours.
-	const advert = { zeroHop: 60, flood: 30 };
+	// Advert intervals: zero-hop in minutes (0 = off; 240 is the most if one is
+	// really needed), flood in hours.
+	const advert = { zeroHop: 0, zeroHopMax: 240, flood: 30 };
 
 	// Repeaters that hear more neighbours wait longer before passing a packet on,
 	// so the ones closer to the sender get to cover their area first.
@@ -184,7 +185,7 @@
 			<div class="flex items-center justify-between gap-4 px-4 py-3">
 				<div>
 					<div class="text-fg text-sm font-600">Zero hop</div>
-					<div class="text-fg-faint text-xs">Heard only by radios in direct range</div>
+					<div class="text-fg-faint text-xs">Heard only by radios in direct range. Off, or {advert.zeroHopMax} if you really need it</div>
 				</div>
 				<code>set advert.interval {advert.zeroHop}</code>
 			</div>
@@ -197,9 +198,14 @@
 			</div>
 		</div>
 		<p>
-			That's a zero-hop advert every {advert.zeroHop} minutes and a flood advert every {advert.flood}
-			hours. A flood advert takes up airtime on every repeater in the mesh, so don't send them more
-			often than this.
+			That turns zero-hop adverts off (<code>0</code>) and sends a flood advert every {advert.flood}
+			hours. The flood advert reaches the radios in direct range too, so a repeater rarely needs the
+			zero-hop one as well. If yours really does, use <code>set advert.interval {advert.zeroHopMax}</code>:
+			once every {advert.zeroHopMax / 60} hours, the longest interval the firmware allows.
+		</p>
+		<p>
+			A flood advert takes up airtime on every repeater in the mesh, so don't send them more often
+			than this.
 		</p>
 
 		<h3 id="txdelay">TX delay by neighbour count</h3>

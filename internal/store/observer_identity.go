@@ -147,8 +147,10 @@ func migrateObserversToPubkey(db *sql.DB) error {
 		if o.pubkey == "" || o.id == o.pubkey {
 			continue
 		}
+		if err := repointObserverKey(tx, o.id, o.pubkey); err != nil {
+			return fmt.Errorf("store: repoint observer history: %w", err)
+		}
 		for _, q := range []string{
-			`UPDATE observations SET observer_id = ? WHERE observer_id = ?`,
 			`UPDATE observer_telemetry SET observer_id = ? WHERE observer_id = ?`,
 			`UPDATE blocklist SET key = ? WHERE kind = 'observer' AND key = ?`,
 		} {

@@ -145,7 +145,7 @@ var seoStaticPages = []struct{ Path, Freq, Priority string }{
 	{"/settings", "monthly", "0.9"},
 	{"/faq", "monthly", "0.8"},
 	{"/hash-ids", "monthly", "0.8"},
-	{"/mayday", "monthly", "0.8"}, // listed only while the emergency switch is on
+	{"/sos", "monthly", "0.8"}, // listed only while the emergency switch is on
 }
 
 // seoNav is the crawl summary's link list, the same set as app.html's.
@@ -434,7 +434,7 @@ func (s *Server) buildSitemap() ([]byte, error) {
 		url(p, "", seoSections[p].Freq, seoSections[p].Priority)
 	}
 	for _, p := range seoStaticPages {
-		if p.Path == "/mayday" && !s.store.EmergencyEnabled() {
+		if p.Path == "/sos" && !s.store.EmergencyEnabled() {
 			continue
 		}
 		url(p.Path, "", p.Freq, p.Priority)

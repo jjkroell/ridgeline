@@ -141,6 +141,27 @@ func (s *Store) SetUserLastLogin(id int64) error {
 	return err
 }
 
+// AdminEmails is the address of every admin who can receive mail: verified
+// and not blocked, oldest account first.
+func (s *Store) AdminEmails() ([]string, error) {
+	rows, err := s.db.Query(`SELECT email FROM users
+		WHERE is_admin = 1 AND blocked = 0 AND email_verified = 1 AND email <> ''
+		ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var e string
+		if err := rows.Scan(&e); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
 // ListUsers returns all accounts (admin view), newest first.
 func (s *Store) ListUsers() ([]User, error) {
 	rows, err := s.db.Query(`

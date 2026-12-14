@@ -254,15 +254,6 @@
 			can decode it. A quieter background gives weak and distant stations a better chance of being
 			heard, which is exactly what a wide area mesh depends on.
 		</p>
-		<div class="callout warn">
-			<p class="ct">Written before the move</p>
-			<p>
-				This section was written while 909.000 was still a candidate and only a handful of nodes sat on
-				it. The mesh has since moved across and the Mt&nbsp;Cokley bridge between the two channels has
-				been taken down, so traffic figures for the new channel now describe the whole network rather
-				than a test group.
-			</p>
-		</div>
 		<p>
 			One limit is worth stating plainly. Our monitoring only started after the mesh had already left
 			the default channel, so we have no recorded measurements of how bad things were beforehand. The

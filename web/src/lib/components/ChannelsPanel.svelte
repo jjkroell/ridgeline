@@ -2,6 +2,8 @@
 	// Admin → Discovered channels: take a channel off the public discovery list,
 	// or put it back. Removed names stay removed even if traffic is heard again.
 	// Shared by /admin and /m/admin; `compact` switches to the mobile card chrome.
+	import CardToggle from './CardToggle.svelte';
+	import { cardOpen } from '$lib/card-open.svelte';
 	import { onMount } from 'svelte';
 	import { auth } from '$lib/auth.svelte';
 	import { adminChannels, channelSourceColor, type DiscoveredChannel } from '$lib/api';
@@ -45,12 +47,13 @@
 	});
 
 	const btn = 'border-line text-fg-dim hover:border-signal/50 hover:text-signal shrink-0 rounded-[var(--radius)] border px-2 py-1 text-xs transition-colors disabled:opacity-50';
+	const card = cardOpen('channels');
 </script>
 
-<section class={shell}>
+<section class={shell} data-card-closed={card.closedAttr}>
 	<div class="border-line/70 border-b {pad} {compact ? 'py-3' : 'py-3.5'}">
-		<h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">DISCOVERED CHANNELS · {channels.length}</h2>
-		<p class="text-fg-dim mt-1 text-xs">
+		<CardToggle {card}><h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">DISCOVERED CHANNELS · {channels.length}</h2></CardToggle>
+		<p data-card-detail class="text-fg-dim mt-1 text-xs">
 			Removing takes a channel off the public list and stops Ridgeline decoding it, even if it's heard again.
 		</p>
 		{#if error}<p class="text-coral mt-1 text-xs">{error}</p>{/if}

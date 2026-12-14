@@ -46,21 +46,7 @@ CREATE TABLE IF NOT EXISTS observers (
 	packet_count INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE TABLE IF NOT EXISTS observations (
-	id           INTEGER PRIMARY KEY AUTOINCREMENT,
-	message_hash TEXT NOT NULL,
-	raw_hex      TEXT NOT NULL,
-	route_type   TEXT NOT NULL,
-	payload_type TEXT NOT NULL,
-	path_hops    INTEGER NOT NULL DEFAULT 0,
-	observer_id  TEXT,
-	region       TEXT,
-	snr          REAL,
-	rssi         REAL,
-	received_at  TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_obs_hash ON observations(message_hash);
-CREATE INDEX IF NOT EXISTS idx_obs_received ON observations(received_at DESC);
+-- observations: compact layout + compatibility view, see obs_compact.go.
 
 -- observer_telemetry is an append-only time series of each observer's
 -- self-reported device telemetry. The observers row only keeps the LATEST
@@ -115,7 +101,7 @@ CREATE TABLE IF NOT EXISTS users (
 	sos_monitor   INTEGER NOT NULL DEFAULT 0, -- says they monitor #sos (public list)
 	sos_monitor_name TEXT NOT NULL DEFAULT '', -- the radio's name; kept while off
 	sos_monitor_at TEXT NOT NULL DEFAULT '',    -- when it was switched on
-	sos_monitor_channel TEXT NOT NULL DEFAULT 'sos' -- the channel it was for (SOSChannel; 'sos' before v0.24.88)
+	sos_monitor_channel TEXT NOT NULL DEFAULT 'sos' -- the channel it was for (SOSChannel; 'mayday' from v0.24.88 until #sos came back)
 );
 
 -- sessions are server-side so they can be revoked. token_hash is the SHA-256 of
@@ -315,6 +301,40 @@ CREATE TABLE IF NOT EXISTS survey_responses (
 	ip_hash    TEXT NOT NULL DEFAULT ''    -- salted hash of the sender's IP (never the IP), to spot repeats
 );
 CREATE INDEX IF NOT EXISTS survey_responses_survey ON survey_responses(survey, id);
+-- Contact us messages (store/contact.go, api/contact_inbox.go). Admins read
+-- them in the admin console, add notes among themselves, and answer by email.
+-- One row per conversation; waiting = it needs an answer from us.
+CREATE TABLE IF NOT EXISTS contact_threads (
+	id              INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id         INTEGER NOT NULL DEFAULT 0, -- the member who sent it, if signed in
+	name            TEXT NOT NULL DEFAULT '',
+	email           TEXT NOT NULL,              -- where replies go; never sent to the browser
+	subject         TEXT NOT NULL,
+	created_at      TEXT NOT NULL,
+	last_at         TEXT NOT NULL,              -- latest message, note or reply
+	replied_at      TEXT,                       -- our latest emailed reply
+	replies         INTEGER NOT NULL DEFAULT 0,
+	last_inbound_at TEXT,                       -- when they last emailed back
+	waiting         INTEGER NOT NULL DEFAULT 1,
+	reply_token     TEXT UNIQUE                 -- c-<token>@inbound domain, made on first reply
+);
+-- Everything in a conversation: their message ('message'), an admin's note
+-- ('note', never sent), our emailed reply ('reply'), their emailed reply ('inbound').
+CREATE TABLE IF NOT EXISTS contact_posts (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	thread_id  INTEGER NOT NULL REFERENCES contact_threads(id) ON DELETE CASCADE,
+	kind       TEXT NOT NULL,
+	user_id    INTEGER NOT NULL DEFAULT 0,
+	body       TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS contact_posts_thread ON contact_posts(thread_id, id);
+-- Emailed replies already filed, by Message-ID, so a webhook retry can't file one twice.
+CREATE TABLE IF NOT EXISTS contact_inbound (
+	message_id  TEXT PRIMARY KEY,
+	thread_id   INTEGER NOT NULL REFERENCES contact_threads(id) ON DELETE CASCADE,
+	received_at TEXT NOT NULL
+);
 -- Site-wide switches an admin sets from the admin panel (e.g. the live map's
 -- seasonal theme). A few rows, read once at open and kept in memory.
 CREATE TABLE IF NOT EXISTS site_settings (
@@ -489,6 +509,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("store: schema: %w", err)
 	}
+	if err := ensureCompactObservations(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: %w", err)
+	}
 	// Lightweight migrations for databases created before a column existed.
 	// Errors are expected (and ignored) when the column is already present.
 	db.Exec(`ALTER TABLE observers ADD COLUMN pubkey TEXT`)
@@ -602,9 +626,11 @@ func Open(path string) (*Store, error) {
 	db.Exec(`ALTER TABLE users ADD COLUMN sos_monitor INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE users ADD COLUMN sos_monitor_name TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`ALTER TABLE users ADD COLUMN sos_monitor_at TEXT NOT NULL DEFAULT ''`)
-	// v0.24.88 moved the emergency channel from #sos to #mayday: every existing
-	// listing was for #sos, so the #mayday list starts empty and #sos's is kept.
+	// v0.24.88 moved the emergency channel from #sos to #mayday, with its own
+	// list; #sos is back, so the old #sos listings count again and the
+	// #mayday ones are dropped (Jesse, 2026-12-14).
 	db.Exec(`ALTER TABLE users ADD COLUMN sos_monitor_channel TEXT NOT NULL DEFAULT 'sos'`)
+	db.Exec(`UPDATE users SET sos_monitor = 0, sos_monitor_name = '', sos_monitor_channel = 'sos' WHERE sos_monitor_channel = 'mayday'`)
 	db.Exec(`ALTER TABLE survey_responses ADD COLUMN ip_hash TEXT NOT NULL DEFAULT ''`)
 	// Email verification: new accounts must confirm their address before logging
 	// in. Accounts that predate this feature are grandfathered as verified on the
@@ -917,7 +943,7 @@ func (s *Store) Record(o Observation) error {
 	sosAlertNew := false
 	if sosAlert {
 		var one int
-		sosAlertNew = tx.QueryRow(`SELECT 1 FROM observations WHERE message_hash = ? LIMIT 1`,
+		sosAlertNew = tx.QueryRow(`SELECT 1 FROM obs WHERE message_hash = ? LIMIT 1`,
 			p.MessageHash).Scan(&one) == sql.ErrNoRows
 	}
 
@@ -925,15 +951,18 @@ func (s *Store) Record(o Observation) error {
 	if rawHex == "" {
 		rawHex = p.PayloadRaw
 	}
-	if _, err := tx.Exec(`
-		INSERT INTO observations
-			(message_hash, raw_hex, route_type, payload_type, path_hops,
-			 observer_id, region, snr, rssi, received_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?)`,
-		p.MessageHash, rawHex, p.RouteType.String(), p.PayloadType.String(),
-		p.PathHopCount, nullStr(o.ObserverID), nullStr(o.Region),
-		o.SNR, o.RSSI, ts,
-	); err != nil {
+	if err := insertCompactObs(tx, obsRow{
+		MessageHash: p.MessageHash,
+		RawHex:      rawHex,
+		RouteType:   p.RouteType.String(),
+		PayloadType: p.PayloadType.String(),
+		PathHops:    p.PathHopCount,
+		ObserverID:  o.ObserverID,
+		Region:      sql.NullString{String: o.Region, Valid: o.Region != ""},
+		SNR:         optF(o.SNR),
+		RSSI:        optF(o.RSSI),
+		ReceivedAt:  ts,
+	}); err != nil {
 		return fmt.Errorf("store: insert observation: %w", err)
 	}
 
@@ -1148,9 +1177,17 @@ func boolInt(b bool) int {
 // One full COUNT(*) (~1 s on prod): run at Open and once a day, never per request.
 func (s *Store) RecountObservations() error {
 	var n int64
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM observations`).Scan(&n); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM obs`).Scan(&n); err != nil {
 		return err
 	}
 	s.obsCount.Store(n)
 	return nil
+}
+
+// optF turns an optional float into a driver value (nil = NULL).
+func optF(f *float64) any {
+	if f == nil {
+		return nil
+	}
+	return *f
 }

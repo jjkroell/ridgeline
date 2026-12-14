@@ -62,9 +62,11 @@ type Server struct {
 	analytics *analytics.Engine
 	keyChal   *keyChallengeStore // pending private-key ownership challenges
 	mail      mailSender         // outbound transactional email (nil/disabled ok)
-	// contactTo is the single mailbox the public contact form delivers to.
+	// contactTo is the fallback contact mailbox (see SetContactTo).
 	// Empty disables the endpoint; the submitter never chooses a recipient.
 	contactTo string
+	// Emailed replies to the contact inbox; both empty = off (see SetInbound).
+	inboundDomain, inboundSecret string
 	// Observer token auth for the JWT broker, and which observers have used it
 	// so far. Inert until SetMQTTAuth supplies an audience.
 	mqttAuth     MQTTAuthConfig
@@ -82,9 +84,7 @@ type Server struct {
 	mqttSubSeen *mqttAuthState
 	// Rate limiters for the unauthenticated email-sending endpoints (register,
 	// resend-verification, forgot-password), keyed by client IP and by target email address.
-	emailIPLimiter *rateLimiter
-	// surveyLimiter caps survey submissions per IP (api/survey.go).
-	surveyLimiter    *rateLimiter
+	emailIPLimiter   *rateLimiter
 	emailAddrLimiter *rateLimiter
 	// Brute-force limiters for the login + password-reset endpoints, keyed by
 	// client IP and by target account (login only).
@@ -158,7 +158,6 @@ func New(st *store.Store, log *slog.Logger, version, webDir string) *Server {
 		mqttSubSeen:  newMQTTAuthState(),
 		// ~5 emails/IP then 1 every 2 min; ~2 per target address then 1 every 10 min.
 		emailIPLimiter:   newRateLimiter(1.0/120, 5),
-		surveyLimiter:    newRateLimiter(1.0/600, 3), // 3 at once, then one per 10 min
 		emailAddrLimiter: newRateLimiter(1.0/600, 2),
 		// Login/reset brute-force: ~10 attempts/IP then 1 every 6s; ~5 per account
 		// then 1 every 30s — generous for a mistyped password, tight for guessing.
@@ -184,7 +183,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("POST /api/contact", s.contact)
-	mux.HandleFunc("POST /api/survey/{id}", s.surveySubmit)
+	mux.HandleFunc("POST /api/contact/inbound/{secret}", s.inboundEmail)
 	mux.HandleFunc("GET /api/stats", s.stats)
 	mux.HandleFunc("GET /api/page-summary", s.pageSummaryAPI)
 	mux.HandleFunc("GET /api/nodes", s.nodes)
@@ -209,7 +208,7 @@ func (s *Server) Handler() http.Handler {
 	// grants nothing — the limiter guards table growth, not a secret.
 	mux.HandleFunc("GET /api/channels/discovered", s.channelsDiscovered)
 	mux.HandleFunc("POST /api/channels/candidates", s.channelCandidateCreate)
-	// The emergency channel's (#mayday) monitor roster and alert state; public.
+	// The emergency channel's (#sos) monitor roster and alert state; public.
 	mux.HandleFunc("GET /api/channels/sos", s.channelsSOS)
 	mux.HandleFunc("GET /api/live", s.live)
 
@@ -309,7 +308,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/channels/restore", s.requireAdminUser(s.adminRestoreChannel))
 	mux.HandleFunc("POST /api/admin/season", s.requireAdminUser(s.adminSetSeason))
 	mux.HandleFunc("POST /api/admin/emergency", s.requireAdminUser(s.adminSetEmergency))
-	mux.HandleFunc("GET /api/admin/survey/{id}", s.requireAdminUser(s.adminSurvey))
+	mux.HandleFunc("GET /api/admin/contact", s.requireAdminUser(s.adminContactList))
+	mux.HandleFunc("GET /api/admin/contact/{id}", s.requireAdminUser(s.adminContactGet))
+	mux.HandleFunc("POST /api/admin/contact/{id}/notes", s.requireAdminUser(s.adminContactNote))
+	mux.HandleFunc("POST /api/admin/contact/{id}/reply", s.requireAdminUser(s.adminContactReply))
+	mux.HandleFunc("POST /api/admin/contact/{id}/status", s.requireAdminUser(s.adminContactStatus))
+	mux.HandleFunc("DELETE /api/admin/contact/{id}", s.requireAdminUser(s.adminContactDelete))
 	mux.HandleFunc("POST /api/admin/users/delete", s.requireAdminUser(s.adminDeleteUser))
 	mux.HandleFunc("GET /api/admin/detect", s.requireAdminUser(s.adminDetect))
 	mux.HandleFunc("GET /api/admin/blocklist", s.requireAdminUser(s.adminBlocklist))

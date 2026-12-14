@@ -67,7 +67,7 @@ func main() {
 
 	var obsDel int64
 	for _, id := range ids {
-		res, err := db.Exec(`DELETE FROM observations WHERE id = ?`, id)
+		res, err := db.Exec(`DELETE FROM obs WHERE id = ?`, id)
 		must(err)
 		n, _ := res.RowsAffected()
 		obsDel += n

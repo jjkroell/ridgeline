@@ -74,7 +74,7 @@ func (s *Store) DeleteObservations(ids []int64) (int64, error) {
 			args[i] = id
 		}
 		s.mu.Lock()
-		res, err := s.db.Exec(`DELETE FROM observations WHERE id IN (`+
+		res, err := s.db.Exec(`DELETE FROM obs WHERE id IN (`+
 			strings.TrimSuffix(strings.Repeat("?,", len(batch)), ",")+`)`, args...)
 		s.mu.Unlock()
 		if err != nil {

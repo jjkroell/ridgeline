@@ -61,12 +61,12 @@
 	<p class="text-fg-faint mt-2 mb-6 px-1 text-xs">How the live feed labels when each packet arrived.</p>
 
 	{#if sos.enabled}
-	<h2 data-caps class="font-display text-fg-dim mb-2 px-1 text-xs font-700 tracking-wide uppercase">#mayday alerts</h2>
+	<h2 data-caps class="font-display text-fg-dim mb-2 px-1 text-xs font-700 tracking-wide uppercase">#sos alerts</h2>
 	<div class="border-line/60 bg-panel overflow-hidden rounded-2xl border px-4 py-3">
 		<SosAlarmPrefs />
 	</div>
 	<p class="text-fg-faint mt-2 mb-6 px-1 text-xs">
-		When an emergency word is heard on #mayday. For alerts while Ridgeline is closed, turn on #mayday alert emails under Account.
+		When an emergency word is heard on #sos. For alerts while Ridgeline is closed, turn on #sos alert emails under Account.
 	</p>
 	{/if}
 

@@ -521,7 +521,7 @@ func (s *Store) RetractObserverSince(observerID, since string) (RetractResult, e
 	}
 
 	for _, id := range delIDs {
-		r, err := tx.Exec(`DELETE FROM observations WHERE id = ?`, id)
+		r, err := tx.Exec(`DELETE FROM obs WHERE id = ?`, id)
 		if err != nil {
 			return res, err
 		}

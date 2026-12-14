@@ -9,10 +9,11 @@ import { isSearchCrawler } from './crawler';
 const STORAGE_KEY = 'ridgeline-announce-seen';
 const SEASON_KEY = 'ridgeline-announce-season-seen';
 // Which note is current follows the admin's emergency-channel switch: off,
-// "Ridgeline no longer monitors #sos"; on, "#mayday is the emergency channel".
-// Turning it on later shows the #mayday note to everyone once.
+// "Ridgeline no longer monitors #sos"; on, "#sos is back". Turning it on
+// shows the on note to everyone once. (#sos was #mayday, never switched on,
+// from v0.24.88 until the survey brought #sos back.)
 export const RELEASE_OFF = '2026-11-sos-off';
-export const RELEASE_ON = '2026-11-mayday-on';
+export const RELEASE_ON = '2026-12-sos-on';
 
 class Announce {
 	open = $state(false);

@@ -3,30 +3,27 @@ package api
 import (
 	"encoding/json"
 	"fmt"
-	"html"
 	"net/http"
 	"net/mail"
 	"strings"
 )
 
-// Contact form: a way for operators to reach the network's maintainer from the
-// public pages, without publishing an address for scrapers to harvest.
+// Contact form: a way for operators to reach the network's maintainers from
+// the public pages, without publishing an address for scrapers to harvest.
 //
-// It sends to one fixed, configured recipient and nowhere else. The submitter
-// chooses the message, never the destination — an open relay is the failure
-// mode this endpoint has to avoid, and the only defence that actually works is
-// not letting the request name a recipient at all.
-//
-// Off unless contactTo is configured, so an instance that has not opted in
-// answers 503 rather than silently swallowing messages.
+// Each message is filed as a conversation in the admin console (see
+// contact_inbox.go), and every admin gets a copy by email (contactCopyTo). The submitter chooses
+// the message, never a destination: nothing here lets a request name a
+// recipient, so the form can't be used as a relay.
 
 // contactMaxMessage bounds the body. Long enough for a detailed report of a
 // node misbehaving, short enough that the endpoint cannot be used to push bulk
 // content through the relay.
 const contactMaxMessage = 4000
 
-// SetContactTo names the mailbox the contact form delivers to. Empty (the
-// default) disables the endpoint.
+// SetContactTo names a fallback mailbox: it gets the copy of a new message
+// when no admin can (and on a dev server, instead of the admins), and is the
+// Reply-To of our answers while inbound email is off.
 func (s *Server) SetContactTo(addr string) { s.contactTo = strings.TrimSpace(addr) }
 
 type contactReq struct {
@@ -40,12 +37,6 @@ type contactReq struct {
 }
 
 func (s *Server) contact(w http.ResponseWriter, r *http.Request) {
-	if s.contactTo == "" || !s.mailEnabled() {
-		writeJSONStatus(w, http.StatusServiceUnavailable,
-			map[string]string{"error": "the contact form is not configured on this instance"})
-		return
-	}
-
 	var req contactReq
 	// 16 KB: comfortably above the field caps below, and a bound on what an
 	// unauthenticated caller can make the decoder allocate.
@@ -91,26 +82,15 @@ func (s *Server) contact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	from := req.Email
-	if req.Name != "" {
-		from = req.Name + " <" + req.Email + ">"
+	// A signed-in member's message is linked to their account. Only with the
+	// session's CSRF token: the cookie alone would let another site post a
+	// message under someone's name.
+	var userID int64
+	if u, sess, ok := s.currentUser(r); ok && csrfOK(r, sess) {
+		userID = u.ID
+		if req.Name == "" {
+			req.Name = u.DisplayName
+		}
 	}
-	subject := fmt.Sprintf("[Ridgeline] Message from %s", from)
-
-	// Reply-To is the visitor, so the operator's Reply goes to them rather than
-	// to the unattended From address. Only this message overrides the configured
-	// Reply-To; verification and notification mail keep it. The address is the
-	// parsed one (no display-name tricks), and mail.Address encodes the name.
-	// The body repeats it, for clients that ignore Reply-To.
-	replyTo := (&mail.Address{Name: req.Name, Address: addr.Address}).String()
-	text := fmt.Sprintf("From: %s\nReply to: %s\n\n%s\n", from, req.Email, req.Message)
-	htmlBody := fmt.Sprintf(
-		`<p>From: %s<br>Reply to: <a href="mailto:%s">%s</a></p><hr><p style="white-space:pre-wrap">%s</p>`,
-		html.EscapeString(from),
-		html.EscapeString(req.Email), html.EscapeString(req.Email),
-		html.EscapeString(req.Message))
-
-	s.mail.SendAsyncReplyTo("contact", s.contactTo, replyTo, subject, text, htmlBody)
-	s.log.Info("contact form submitted", "from", req.Email)
-	writeJSON(w, map[string]bool{"ok": true})
+	s.contactToInbox(w, userID, req.Name, addr.Address, req.Message)
 }

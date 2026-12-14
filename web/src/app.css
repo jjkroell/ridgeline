@@ -1301,3 +1301,13 @@ html[data-solid] [data-cm-backdrop] {
 		opacity: 0;
 	}
 }
+
+/* Collapsible admin cards (lib/card-open.svelte.ts): closed shows the header only. */
+[data-card-closed] > :not(:first-child),
+[data-card-closed] [data-card-detail] {
+	display: none !important;
+}
+[data-card-closed] > :first-child {
+	border-bottom-color: transparent !important;
+	margin-bottom: 0 !important;
+}

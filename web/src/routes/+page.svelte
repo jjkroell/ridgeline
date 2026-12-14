@@ -63,7 +63,7 @@
 	Columbia: an off-grid text messaging network on 909.000 MHz that needs no internet or cell service. New here? See the
 	<a href="/settings" class="text-signal hover:underline">recommended radio settings</a>{#if sos.enabled}, the
 		<a href="/faq" class="text-signal hover:underline">909.000 MHz FAQ</a> or the
-		<a href="/mayday" class="text-signal hover:underline">#mayday channel</a>{:else}{' '}or the <a href="/faq" class="text-signal hover:underline">909.000 MHz FAQ</a>{/if}.
+		<a href="/sos" class="text-signal hover:underline">#sos channel</a>{:else}{' '}or the <a href="/faq" class="text-signal hover:underline">909.000 MHz FAQ</a>{/if}.
 {/snippet}
 
 <PageHeader eyebrow="Network Observatory" title="Overview" {intro}>

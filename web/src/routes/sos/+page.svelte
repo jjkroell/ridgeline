@@ -21,29 +21,25 @@
 				In an emergency, <span class="font-700">call 911 first</span> if you have any phone or cell service. The mesh
 				is not an emergency service, and nothing on it reaches emergency services by itself.
 			</p>
-			<p class="text-fg-dim mt-3">
-				Should Ridgeline monitor an emergency channel again?
-				<a href="/survey" class="text-coral font-600 hover:underline">Tell us in a two-minute survey</a>.
-			</p>
 		</section>
 	</div>
 {/snippet}
 
 
 <Seo
-	title={sos.enabled ? 'The #mayday emergency channel' : 'Emergency channel'}
+	title={sos.enabled ? 'The #sos emergency channel' : 'Emergency channel'}
 	description={sos.enabled
-		? 'How the MeshCore #mayday channel works in coastal BC: how to join and monitor it, the trigger words, and what happens to a call for help — Ridgeline alerts, emails and the auto reply.'
+		? 'How the MeshCore #sos channel works in coastal BC: how to join and monitor it, the trigger words, and what happens to a call for help — Ridgeline alerts, emails and the auto reply.'
 		: 'Ridgeline no longer monitors #sos. In an emergency, call 911.'}
-	path="/mayday"
+	path="/sos"
 />
 
-<PageHeader eyebrow="Guide" title={sos.enabled ? 'The #mayday channel' : 'Emergency channel'}>
+<PageHeader eyebrow="Guide" title={sos.enabled ? 'The #sos channel' : 'Emergency channel'}>
 	{#snippet children()}
 		{#if sos.enabled}<a
-			href="/channels?channel=mayday"
+			href="/channels?channel=sos"
 			class="border-line text-fg-dim hover:border-line-bright hover:text-fg rounded-[var(--radius)] border px-3 py-1.5 text-sm transition-colors"
-			>Open #mayday →</a
+			>Open #sos →</a
 		>{/if}
 	{/snippet}
 </PageHeader>

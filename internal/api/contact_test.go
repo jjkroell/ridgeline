@@ -38,21 +38,23 @@ func postContact(t *testing.T, base, body string) *http.Response {
 	return resp
 }
 
-func TestContactDisabledWithoutRecipient(t *testing.T) {
+// With no mailbox configured, messages are still filed for the admins; only
+// the heads-up email is skipped.
+func TestContactFiledWithoutMailbox(t *testing.T) {
 	base, fm, done := contactEnv(t, "")
 	defer done()
 
 	resp := postContact(t, base, `{"email":"a@b.com","message":"hi"}`)
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("want 503 when no recipient is configured, got %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("want 200 with no mailbox configured, got %d", resp.StatusCode)
 	}
-	if n := len(fm.ofKind("contact")); n != 0 {
-		t.Fatalf("sent %d messages with no recipient configured", n)
+	if n := len(fm.sent); n != 0 {
+		t.Fatalf("sent %d emails with no mailbox configured", n)
 	}
 }
 
-func TestContactDeliversToConfiguredMailboxOnly(t *testing.T) {
+func TestContactNotifiesConfiguredMailboxOnly(t *testing.T) {
 	base, fm, done := contactEnv(t, "owner@example.org")
 	defer done()
 
@@ -65,22 +67,21 @@ func TestContactDeliversToConfiguredMailboxOnly(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("want 200, got %d", resp.StatusCode)
 	}
+	if len(fm.sent) != 1 {
+		t.Fatalf("want exactly 1 email, got %d: %+v", len(fm.sent), fm.sent)
+	}
 	sent := fm.ofKind("contact")
-	if len(sent) != 1 {
-		t.Fatalf("want exactly 1 message, got %d", len(sent))
+	if len(sent) != 1 || sent[0].to != "owner@example.org" {
+		t.Fatalf("heads-up went to %+v, want only the configured mailbox", sent)
 	}
-	if sent[0].to != "owner@example.org" {
-		t.Fatalf("delivered to %q, want the configured mailbox", sent[0].to)
+	if !strings.Contains(sent[0].subject, "Pat") || !strings.Contains(sent[0].text, "node is deaf") ||
+		!strings.Contains(sent[0].text, "/admin/contact/") {
+		t.Fatalf("heads-up lost the sender, message or console link: %+v", sent[0])
 	}
-	if !strings.Contains(sent[0].subject, "pat@example.com") {
-		t.Fatalf("subject lost the sender: %q", sent[0].subject)
-	}
-	if !strings.Contains(sent[0].text, "node is deaf") {
-		t.Fatalf("body lost the message: %q", sent[0].text)
-	}
-	// Replying to the notification must reach the visitor, not noreply@.
-	if sent[0].replyTo != `"Pat" <pat@example.com>` {
-		t.Fatalf("Reply-To = %q, want the visitor", sent[0].replyTo)
+	// Answers go through the console: the heads-up must not invite a reply
+	// straight to the visitor, and doesn't carry their address.
+	if sent[0].replyTo != "" || strings.Contains(sent[0].text, "pat@example.com") {
+		t.Fatalf("heads-up exposes the visitor's address: %+v", sent[0])
 	}
 }
 

@@ -8,27 +8,25 @@ import (
 	"html"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/jjkroell/ridgeline/internal/community"
+	"github.com/jjkroell/ridgeline/internal/store"
 )
 
 // Emailed replies to the contact inbox.
 //
-// "Reply to sender" sets Reply-To: c-<code>@<inboundDomain>, a code unique to
-// the thread. The domain's MX points at Brevo, which parses whatever arrives
-// and POSTs it as JSON to /api/community/inbound/<secret>. Each email whose
-// recipient carries a known code becomes an 'inbound' post in that thread,
-// and the thread shows as waiting on us again.
+// "Reply via email" sets Reply-To: c-<code>@<inboundDomain>, a code unique to
+// the conversation. The domain's MX points at Brevo, which parses whatever
+// arrives and POSTs it as JSON to /api/contact/inbound/<secret>. Each email
+// whose recipient carries a known code is filed in that conversation, which
+// shows as waiting on us again.
 //
 // Trust: Brevo doesn't sign inbound webhooks, so the unguessable secret in the
 // URL is the only proof a request came from it; compare it in constant time
 // and answer anything else with a plain 404. Everything in the payload is
-// written by whoever sent the email: the body is stored as Markdown and
-// rendered by the same safe renderer as forum posts (no raw HTML), and only
-// reaches admins, since the inbox is admins-only.
+// written by whoever sent the email: it's stored and shown as plain text
+// (never as HTML), and only reaches admins.
 
 const (
 	maxInboundRequest = 4 << 20 // whole webhook body; attachments aren't inlined
@@ -59,7 +57,7 @@ func (s *Server) SetInbound(domain, secret string) error {
 }
 
 func (s *Server) inboundOn() bool {
-	return s.inboundDomain != "" && s.inboundSecret != "" && s.community != nil && s.mailEnabled()
+	return s.inboundDomain != "" && s.inboundSecret != "" && s.mailEnabled()
 }
 
 type inboundMailbox struct {
@@ -129,7 +127,7 @@ func (s *Server) inboundEmail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]int{"filed": filed})
 }
 
-// fileInbound files one email, reporting whether it became a post.
+// fileInbound files one email, reporting whether it was kept.
 func (s *Server) fileInbound(it inboundItem) bool {
 	from := strings.TrimSpace(it.From.Address)
 	tok := s.inboundToken(it)
@@ -137,7 +135,7 @@ func (s *Server) fileInbound(it inboundItem) bool {
 		s.log.Info("inbound email: no reply code in its recipients, dropped", "from", from)
 		return false
 	}
-	c, err := s.community.ContactByToken(tok)
+	c, err := s.store.ContactByToken(tok)
 	if err != nil {
 		s.log.Info("inbound email: unknown reply code, dropped", "from", from)
 		return false
@@ -149,7 +147,7 @@ func (s *Server) fileInbound(it inboundItem) bool {
 		score = it.Spam.Score
 	}
 	if score >= inboundSpamCutoff {
-		s.log.Warn("inbound email: spam score too high, dropped", "thread", c.ThreadID, "from", from, "score", score)
+		s.log.Warn("inbound email: spam score too high, dropped", "id", c.ID, "from", from, "score", score)
 		return false
 	}
 
@@ -159,49 +157,49 @@ func (s *Server) fileInbound(it inboundItem) bool {
 	}
 	body = strings.ToValidUTF8(strings.ReplaceAll(body, "\x00", ""), "")
 	if body == "" {
-		body = "_(empty reply)_"
+		body = "(empty reply)"
 	}
-	if r := []rune(body); len(r) > maxPostBody-200 {
-		body = string(r[:maxPostBody-200]) + "\n\n_(cut off: the email was longer than a forum post allows)_"
+	if r := []rune(body); len(r) > maxContactPost-200 {
+		body = string(r[:maxContactPost-200]) + "\n\n(cut off: the email was longer than a message allows)"
 	}
 	var notes []string
 	if !strings.EqualFold(from, c.Email) {
-		notes = append(notes, fmt.Sprintf("sent from **%s**, not the address they gave", mdEscape(from)))
+		notes = append(notes, fmt.Sprintf("sent from %s, not the address they gave", from))
 	}
 	if n := len(it.Attachments); n > 0 {
 		notes = append(notes, fmt.Sprintf("%d attachment%s not kept", n, map[bool]string{true: "", false: "s"}[n == 1]))
 	}
 	if len(notes) > 0 {
-		body += "\n\n_(" + strings.Join(notes, "; ") + ")_"
+		body += "\n\n(" + strings.Join(notes, "; ") + ")"
 	}
 
 	msgID := strings.TrimSpace(it.MessageID)
 	if utf8.RuneCountInString(msgID) > 500 {
 		msgID = string([]rune(msgID)[:500])
 	}
-	p, err := s.community.RecordInbound(c.ThreadID, msgID, body)
+	p, err := s.store.RecordContactInbound(c.ID, msgID, body)
 	switch {
-	case errors.Is(err, community.ErrDuplicate):
-		s.log.Info("inbound email: already filed", "thread", c.ThreadID, "messageId", msgID)
+	case errors.Is(err, store.ErrContactDuplicate):
+		s.log.Info("inbound email: already filed", "id", c.ID, "messageId", msgID)
 		return false
-	case errors.Is(err, community.ErrForbidden):
-		s.log.Warn("inbound email: thread has too many emailed replies, dropped", "thread", c.ThreadID, "from", from)
+	case errors.Is(err, store.ErrContactFull):
+		s.log.Warn("inbound email: conversation has too many emailed replies, dropped", "id", c.ID, "from", from)
 		return false
 	case err != nil:
-		s.log.Error("inbound email: filing failed", "thread", c.ThreadID, "err", err)
+		s.log.Error("inbound email: filing failed", "id", c.ID, "err", err)
 		return false
 	}
-	s.log.Info("inbound email filed", "thread", c.ThreadID, "post", p.ID, "from", from)
+	s.log.Info("inbound email filed", "id", c.ID, "post", p.ID, "from", from)
 
 	if s.contactTo != "" {
 		who := c.Name
 		if who == "" {
-			who = c.Email
+			who = "Someone (no name given)"
 		}
-		link := strings.TrimRight(s.mail.BaseURL(), "/") + "/forum/t/" + strconv.FormatInt(c.ThreadID, 10)
-		subject := fmt.Sprintf("[Ridgeline] %s replied to the contact inbox", who)
-		text := fmt.Sprintf("%s replied by email:\n\n%s\n\nIt's in the thread (admins only):\n%s\n", who, body, link)
-		htmlBody := fmt.Sprintf(`<p><b>%s</b> replied by email:</p><blockquote style="white-space:pre-wrap">%s</blockquote><p><a href="%s">Open the thread</a> (admins only).</p>`,
+		link := s.contactLink(c.ID)
+		subject := fmt.Sprintf("[Ridgeline] %s replied to our contact message", who)
+		text := fmt.Sprintf("%s replied by email:\n\n%s\n\nIt's in the admin console:\n%s\n", who, body, link)
+		htmlBody := fmt.Sprintf(`<p><b>%s</b> replied by email:</p><blockquote style="white-space:pre-wrap">%s</blockquote><p><a href="%s">Open it in the admin console</a>.</p>`,
 			html.EscapeString(who), html.EscapeString(body), html.EscapeString(link))
 		s.mail.SendAsync("contact-inbound", s.contactTo, subject, text, htmlBody)
 	}
@@ -239,10 +237,4 @@ func stripQuoted(text string) string {
 		keep = append(keep, line)
 	}
 	return strings.TrimSpace(strings.Join(keep, "\n"))
-}
-
-// mdEscape stops an address from being read as Markdown formatting.
-func mdEscape(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `*`, `\*`, `_`, `\_`, "`", "\\`", `[`, `\[`, `]`, `\]`, `<`, `\<`)
-	return r.Replace(s)
 }

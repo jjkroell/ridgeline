@@ -1415,6 +1415,48 @@ export const adminSurvey = {
   list: (id: string) => get<{ survey: string; responses: SurveyResponse[] }>(`/api/admin/survey/${id}`),
 };
 
+/** A Contact us conversation (admin console). The sender's email address is
+ *  never sent to the browser: answers go out through "Reply via email". */
+export interface ContactThread {
+  id: number;
+  userId?: number;
+  /** Their account's display name, when sent while signed in. */
+  userName?: string;
+  name: string;
+  subject: string;
+  createdAt: string;
+  lastAt: string;
+  repliedAt?: string;
+  replies: number;
+  lastInboundAt?: string;
+  /** Needs an answer from us: new, or they emailed back since our reply. */
+  waiting: boolean;
+  posts: number;
+}
+/** message = theirs from the form, note = admins only, reply = we emailed it,
+ *  inbound = their emailed answer. */
+export interface ContactPost {
+  id: number;
+  kind: "message" | "note" | "reply" | "inbound";
+  userId?: number;
+  author?: string;
+  body: string;
+  createdAt: string;
+}
+type ContactFlags = { canEmail: boolean; repliesReturn: boolean };
+
+export const adminContact = {
+  list: () => get<{ threads: ContactThread[]; waiting: number } & ContactFlags>("/api/admin/contact"),
+  get: (id: number) => get<{ thread: ContactThread; posts: ContactPost[] } & ContactFlags>(`/api/admin/contact/${id}`),
+  note: (csrf: string, id: number, body: string) =>
+    mutate<ContactPost>(`/api/admin/contact/${id}/notes`, "POST", csrf, { body }),
+  reply: (csrf: string, id: number, body: string) =>
+    mutate<ContactPost>(`/api/admin/contact/${id}/reply`, "POST", csrf, { body }),
+  setWaiting: (csrf: string, id: number, waiting: boolean) =>
+    mutate<{ ok: boolean }>(`/api/admin/contact/${id}/status`, "POST", csrf, { waiting }),
+  remove: (csrf: string, id: number) => mutate<{ ok: boolean }>(`/api/admin/contact/${id}`, "DELETE", csrf),
+};
+
 /** Admin: the emergency-channel (#mayday) integration for everyone — its
  *  alerts, alert emails, map rings, monitoring list, guide and built-in channel. */
 export const adminEmergency = {

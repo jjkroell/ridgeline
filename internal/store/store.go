@@ -301,6 +301,40 @@ CREATE TABLE IF NOT EXISTS survey_responses (
 	ip_hash    TEXT NOT NULL DEFAULT ''    -- salted hash of the sender's IP (never the IP), to spot repeats
 );
 CREATE INDEX IF NOT EXISTS survey_responses_survey ON survey_responses(survey, id);
+-- Contact us messages (store/contact.go, api/contact_inbox.go). Admins read
+-- them in the admin console, add notes among themselves, and answer by email.
+-- One row per conversation; waiting = it needs an answer from us.
+CREATE TABLE IF NOT EXISTS contact_threads (
+	id              INTEGER PRIMARY KEY AUTOINCREMENT,
+	user_id         INTEGER NOT NULL DEFAULT 0, -- the member who sent it, if signed in
+	name            TEXT NOT NULL DEFAULT '',
+	email           TEXT NOT NULL,              -- where replies go; never sent to the browser
+	subject         TEXT NOT NULL,
+	created_at      TEXT NOT NULL,
+	last_at         TEXT NOT NULL,              -- latest message, note or reply
+	replied_at      TEXT,                       -- our latest emailed reply
+	replies         INTEGER NOT NULL DEFAULT 0,
+	last_inbound_at TEXT,                       -- when they last emailed back
+	waiting         INTEGER NOT NULL DEFAULT 1,
+	reply_token     TEXT UNIQUE                 -- c-<token>@inbound domain, made on first reply
+);
+-- Everything in a conversation: their message ('message'), an admin's note
+-- ('note', never sent), our emailed reply ('reply'), their emailed reply ('inbound').
+CREATE TABLE IF NOT EXISTS contact_posts (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	thread_id  INTEGER NOT NULL REFERENCES contact_threads(id) ON DELETE CASCADE,
+	kind       TEXT NOT NULL,
+	user_id    INTEGER NOT NULL DEFAULT 0,
+	body       TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS contact_posts_thread ON contact_posts(thread_id, id);
+-- Emailed replies already filed, by Message-ID, so a webhook retry can't file one twice.
+CREATE TABLE IF NOT EXISTS contact_inbound (
+	message_id  TEXT PRIMARY KEY,
+	thread_id   INTEGER NOT NULL REFERENCES contact_threads(id) ON DELETE CASCADE,
+	received_at TEXT NOT NULL
+);
 -- Site-wide switches an admin sets from the admin panel (e.g. the live map's
 -- seasonal theme). A few rows, read once at open and kept in memory.
 CREATE TABLE IF NOT EXISTS site_settings (

@@ -16,6 +16,7 @@
 	import SeasonsPanel from '$lib/components/SeasonsPanel.svelte';
 	import EmergencyPanel from '$lib/components/EmergencyPanel.svelte';
 	import SurveyPanel from '$lib/components/SurveyPanel.svelte';
+	import ContactPanel from '$lib/components/ContactPanel.svelte';
 	import ChannelsPanel from '$lib/components/ChannelsPanel.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import WindowToggle from '$lib/components/WindowToggle.svelte';
@@ -361,6 +362,8 @@
 			Admin access only. Redirecting…
 		</div>
 	{:else}
+		<div class="mb-6"><ContactPanel /></div>
+
 		<!-- Controls -->
 		<div class="flex flex-wrap items-center gap-3">
 			<button

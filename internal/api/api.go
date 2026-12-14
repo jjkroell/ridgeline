@@ -16,7 +16,6 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/jjkroell/ridgeline/internal/analytics"
-	"github.com/jjkroell/ridgeline/internal/community"
 	"github.com/jjkroell/ridgeline/internal/meshcore"
 	"github.com/jjkroell/ridgeline/internal/store"
 )
@@ -119,13 +118,6 @@ type Server struct {
 	// so a name a user just submitted is tried now rather than at the next tick.
 	// Set by the daemon; nil in tests. Must not block: the implementation coalesces.
 	OnChannelCandidate func()
-
-	// Wiki + forum (community.go). nil = not enabled on this server.
-	community     *community.Store
-	authors       *authorCache
-	postLimiter   *rateLimiter
-	wikiLimiter   *rateLimiter
-	reportLimiter *rateLimiter
 }
 
 // maxRequestBody caps the size of a request body the API will read. Every
@@ -193,8 +185,8 @@ func New(st *store.Store, log *slog.Logger, version, webDir string) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
-	s.registerCommunity(mux)
 	mux.HandleFunc("POST /api/contact", s.contact)
+	mux.HandleFunc("POST /api/contact/inbound/{secret}", s.inboundEmail)
 	mux.HandleFunc("POST /api/survey/{id}", s.surveySubmit)
 	mux.HandleFunc("GET /api/stats", s.stats)
 	mux.HandleFunc("GET /api/page-summary", s.pageSummaryAPI)
@@ -321,6 +313,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/season", s.requireAdminUser(s.adminSetSeason))
 	mux.HandleFunc("POST /api/admin/emergency", s.requireAdminUser(s.adminSetEmergency))
 	mux.HandleFunc("GET /api/admin/survey/{id}", s.requireAdminUser(s.adminSurvey))
+	mux.HandleFunc("GET /api/admin/contact", s.requireAdminUser(s.adminContactList))
+	mux.HandleFunc("GET /api/admin/contact/{id}", s.requireAdminUser(s.adminContactGet))
+	mux.HandleFunc("POST /api/admin/contact/{id}/notes", s.requireAdminUser(s.adminContactNote))
+	mux.HandleFunc("POST /api/admin/contact/{id}/reply", s.requireAdminUser(s.adminContactReply))
+	mux.HandleFunc("POST /api/admin/contact/{id}/status", s.requireAdminUser(s.adminContactStatus))
+	mux.HandleFunc("DELETE /api/admin/contact/{id}", s.requireAdminUser(s.adminContactDelete))
 	mux.HandleFunc("POST /api/admin/users/delete", s.requireAdminUser(s.adminDeleteUser))
 	mux.HandleFunc("GET /api/admin/detect", s.requireAdminUser(s.adminDetect))
 	mux.HandleFunc("GET /api/admin/blocklist", s.requireAdminUser(s.adminBlocklist))
@@ -518,10 +516,6 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	// The emergency-channel switch (store.EmergencyEnabled); absent = off.
 	if s.store.EmergencyEnabled() {
 		h["emergency"] = store.SOSChannel
-	}
-	// The wiki and forum are on (SetCommunity); absent = the UI hides them.
-	if s.community != nil {
-		h["community"] = "on"
 	}
 	writeJSON(w, h)
 }

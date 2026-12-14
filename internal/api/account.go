@@ -30,7 +30,6 @@ func (s *Server) accountUpdateProfile(w http.ResponseWriter, r *http.Request, us
 		s.fail(w, err)
 		return
 	}
-	s.forgetAuthor(user.ID) // forum/wiki show the new name at once
 	s.returnUpdatedUser(w, user.ID)
 }
 

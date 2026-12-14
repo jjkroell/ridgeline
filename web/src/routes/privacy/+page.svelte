@@ -116,6 +116,12 @@
 			your account. To spot repeat answers we keep a scrambled code made from your IP address (never the address
 			itself). Only Ridgeline’s admins read them. Ask us to delete them at any time.
 		</p>
+		<p>
+			If you write to us through the <a href="/contact" class="text-signal hover:underline">Contact us</a> page, we keep
+			your name, email address and message, our replies, and any email you send back, so the admins can answer
+			you. Only Ridgeline’s admins see them, and your email address is used only to reply to you. If you are signed
+			in, the message is linked to your account. Ask us to delete the conversation at any time.
+		</p>
 	</section>
 
 	<section class="text-fg-dim mt-10 space-y-4">

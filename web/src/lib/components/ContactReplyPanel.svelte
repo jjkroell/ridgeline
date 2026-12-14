@@ -1,24 +1,24 @@
 <!--
-  "Reply via email" for a contact-inbox thread. A floating panel rather than a
-  full-screen modal: no backdrop, the thread stays visible and scrollable
-  behind it, so you can read the discussion while writing the answer. The
-  draft survives closing the panel (it lives in the parent).
+  "Reply via email" for a Contact us conversation. A floating panel rather than
+  a full-screen modal: no backdrop, the conversation stays visible and
+  scrollable behind it, so you can read the notes while writing the answer.
+  The draft survives closing the panel (it lives in the parent).
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
-	import MdEditor from './MdEditor.svelte';
 
 	interface Props {
 		open: boolean;
 		draft: string;
 		toName: string;
-		toEmail: string;
 		original: string;
+		/** Their emailed answer comes back into the conversation (inbound email is set up). */
+		repliesReturn: boolean;
 		sending: boolean;
 		error: string;
 		onsend: () => void;
 	}
-	let { open = $bindable(), draft = $bindable(), toName, toEmail, original, sending, error, onsend }: Props = $props();
+	let { open = $bindable(), draft = $bindable(), toName, original, repliesReturn, sending, error, onsend }: Props = $props();
 
 	let panel = $state<HTMLDivElement>();
 	$effect(() => {
@@ -50,18 +50,22 @@
 			>
 		</div>
 		<div class="space-y-3 overflow-y-auto px-4 py-3">
-			<p class="text-fg-dim text-xs">
-				To <span class="text-fg font-600">{toName || 'the sender'}</span> · {toEmail}
-			</p>
+			<p class="text-fg-dim text-xs">To <span class="text-fg font-600">{toName || 'the sender'}</span></p>
 			<details class="text-fg-faint text-xs">
 				<summary class="hover:text-fg cursor-pointer">Their message</summary>
 				<blockquote class="border-line mt-1.5 max-h-32 overflow-y-auto border-l-2 pl-3 whitespace-pre-wrap">{original}</blockquote>
 			</details>
-			<MdEditor bind:value={draft} rows={7} maxlength={8000} placeholder="Your answer…" />
+			<textarea
+				bind:value={draft}
+				rows={8}
+				maxlength={8000}
+				placeholder="Your answer…"
+				class="bg-ink-2 text-fg focus:border-signal w-full rounded-[var(--radius)] border border-transparent px-3 py-2 text-sm leading-relaxed outline-none"
+			></textarea>
 			{#if error}<p class="text-coral text-sm">{error}</p>{/if}
 			<p class="text-fg-faint text-xs">
-				Signed with your display name, with their message quoted. A copy is kept in this thread; their reply goes to the
-				contact mailbox.
+				Sent as plain text, signed with your display name, with their message quoted. A copy is kept here for the other admins;
+				{repliesReturn ? 'their answer comes back into this conversation.' : 'their answer goes to the contact mailbox.'}
 			</p>
 		</div>
 		<div class="border-line/70 flex items-center justify-end gap-3 border-t px-4 py-2.5">

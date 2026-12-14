@@ -79,8 +79,9 @@ func TestContactInboundReply(t *testing.T) {
 	if th := tv["thread"].(map[string]any); th["lastInboundAt"] == nil || th["waiting"] != true {
 		t.Fatalf("not marked waiting: %v", th)
 	}
-	if h := fm.ofKind("contact-inbound"); len(h) != 1 || h[0].to != "team@example.org" || !strings.Contains(h[0].text, "/admin/contact/"+id) {
-		t.Fatalf("heads-up = %+v", h)
+	// Their answer waits in the console: no email about it.
+	if h := fm.ofKind("contact-inbound"); len(h) != 0 {
+		t.Fatalf("emailed about an inbound reply: %+v", h)
 	}
 
 	// From someone else, Brevo extraction empty: quoted text stripped, flagged.

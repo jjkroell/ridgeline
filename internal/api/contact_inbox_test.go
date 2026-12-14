@@ -199,3 +199,59 @@ func mapString(m map[string]any) string {
 	walk(m)
 	return b.String()
 }
+
+// The first message is emailed to every admin who can get mail (verified, not
+// blocked), one email each; members, blocked admins and the fallback mailbox
+// get nothing. Notes and replies send no copy. A dev server mails only the
+// fallback mailbox.
+func TestContactCopiesEveryAdmin(t *testing.T) {
+	st, base, fm := inboxEnv(t, false)
+	admin := firstAdmin(t, base)
+	verifiedMember(t, st, base, "second@example.com", "SECOND")
+	verifiedMember(t, st, base, "gone@example.com", "GONE")
+	verifiedMember(t, st, base, "member@example.com", "MEMBER")
+	for email, blocked := range map[string]bool{"second@example.com": false, "gone@example.com": true} {
+		u, _, _ := st.GetUserByEmail(email)
+		st.SetUserAdmin(u.ID, true)
+		if blocked {
+			st.SetUserBlocked(u.ID, true)
+		}
+	}
+	postContact(t, base, `{"name":"Pat","email":"pat@visitor.example","message":"Is VA7XX down?"}`).Body.Close()
+	got := []string{}
+	for _, m := range fm.ofKind("contact") {
+		got = append(got, m.to)
+		if m.replyTo != "" || strings.Contains(m.text, "pat@visitor.example") || !strings.Contains(m.text, "Is VA7XX down?") {
+			t.Fatalf("copy = %+v", m)
+		}
+	}
+	if strings.Join(got, ",") != "admin@example.com,second@example.com" {
+		t.Fatalf("copies went to %v", got)
+	}
+	_, list := admin.do("GET", "/api/admin/contact", nil, false)
+	id := strconv.Itoa(int(list["threads"].([]any)[0].(map[string]any)["id"].(float64)))
+	admin.do("POST", "/api/admin/contact/"+id+"/notes", map[string]string{"body": "mine"}, true)
+	admin.do("POST", "/api/admin/contact/"+id+"/reply", map[string]string{"body": "On it."}, true)
+	if n := len(fm.ofKind("contact")); n != 2 {
+		t.Fatalf("notes/replies sent more copies: %d", n)
+	}
+}
+
+func TestContactCopyOnDevGoesToMailboxOnly(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "api.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(st, slog.New(slog.NewTextHandler(io.Discard, nil)), "test", "")
+	srv.SetEnvironment("dev")
+	fm := &fakeMailer{base: "https://ridgeline.example"}
+	srv.SetMailer(fm)
+	srv.SetContactTo("team@example.org")
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(func() { ts.Close(); st.Close() })
+	firstAdmin(t, ts.URL)
+	postContact(t, ts.URL, `{"name":"Pat","email":"pat@visitor.example","message":"hi"}`).Body.Close()
+	if c := fm.ofKind("contact"); len(c) != 1 || c[0].to != "team@example.org" {
+		t.Fatalf("dev copy = %+v", c)
+	}
+}

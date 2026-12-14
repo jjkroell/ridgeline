@@ -94,6 +94,9 @@ func (m *Mailer) send(to, replyTo, subject, text, html string) error {
 	if !m.Enabled() {
 		return nil
 	}
+	if reservedDomain(to) {
+		return fmt.Errorf("not sent: %s is a reserved test domain", hostOf(to))
+	}
 	msg := m.build(to, replyTo, subject, text, html)
 	addr := fmt.Sprintf("%s:%d", m.cfg.Host, m.cfg.Port)
 	auth := smtp.PlainAuth("", m.cfg.Username, m.cfg.Password, m.cfg.Host)
@@ -214,4 +217,21 @@ func randToken() string {
 		return fmt.Sprintf("%d", time.Now().UnixNano())
 	}
 	return fmt.Sprintf("%x", b)
+}
+
+// reservedDomain reports whether addr is at a domain kept for examples and
+// tests (RFC 2606, RFC 6761): mail there can't be delivered, so it isn't
+// sent. Keeps test accounts (test01@example.com) from costing relay sends.
+func reservedDomain(addr string) bool {
+	h := strings.ToLower(strings.TrimSuffix(hostOf(addr), "."))
+	switch h {
+	case "example.com", "example.net", "example.org", "localhost":
+		return true
+	}
+	for _, tld := range []string{".example", ".test", ".invalid", ".localhost"} {
+		if strings.HasSuffix(h, tld) || h == tld[1:] {
+			return true
+		}
+	}
+	return strings.HasSuffix(h, ".example.com") || strings.HasSuffix(h, ".example.net") || strings.HasSuffix(h, ".example.org")
 }

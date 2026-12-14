@@ -54,6 +54,7 @@ func TestContactFiledWithoutMailbox(t *testing.T) {
 	}
 }
 
+// No admin can receive mail here, so the copy goes to the fallback mailbox.
 func TestContactNotifiesConfiguredMailboxOnly(t *testing.T) {
 	base, fm, done := contactEnv(t, "owner@example.org")
 	defer done()

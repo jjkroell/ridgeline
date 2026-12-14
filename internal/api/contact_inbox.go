@@ -21,6 +21,10 @@ import (
 // conversation. Their emailed answer comes back into it when inbound email is
 // set up (contact_inbound.go); otherwise it goes to the contactTo mailbox.
 //
+// Email to admins: only the first message. Every admin gets a copy (one email
+// each, so no one sees the others' addresses) with a link to the console;
+// notes, replies and their emailed answers stay in the console, no email.
+//
 // The sender's email address never leaves the server: admins answer from
 // here, not from their own mailbox.
 
@@ -32,7 +36,8 @@ func (s *Server) contactLink(id int64) string {
 	return strings.TrimRight(s.mail.BaseURL(), "/") + "/admin/contact/" + strconv.FormatInt(id, 10)
 }
 
-// contactToInbox files the message and gives the contact mailbox a heads-up.
+// contactToInbox files the message and emails each admin a copy (see
+// contactCopyTo).
 func (s *Server) contactToInbox(w http.ResponseWriter, userID int64, name, email, message string) {
 	// The heads-up names them but never carries their address: answers go
 	// through the console.
@@ -52,9 +57,10 @@ func (s *Server) contactToInbox(w http.ResponseWriter, userID int64, name, email
 	}
 	s.log.Info("contact message filed", "id", id, "from", email, "user", userID)
 
-	// A heads-up, so a message isn't missed by admins who aren't looking at the
-	// console. Answering it by email would skip the others, so it says where to answer.
-	if s.contactTo != "" && s.mailEnabled() {
+	// A copy for the admins, so a message isn't missed by those not looking at
+	// the console. Answering it by email would skip the others, so it says
+	// where to answer.
+	if to := s.contactCopyTo(); len(to) > 0 && s.mailEnabled() {
 		link := s.contactLink(id)
 		if userID != 0 {
 			who += " (signed-in member)"
@@ -64,9 +70,31 @@ func (s *Server) contactToInbox(w http.ResponseWriter, userID int64, name, email
 		htmlBody := fmt.Sprintf(`<p><b>%s</b> wrote:</p><blockquote style="white-space:pre-wrap">%s</blockquote>`+
 			`<p><a href="%s">Read and answer it in the admin console</a>. Replies sent from there are kept with the message.</p>`,
 			html.EscapeString(who), html.EscapeString(message), html.EscapeString(link))
-		s.mail.SendAsync("contact", s.contactTo, subject, text, htmlBody)
+		for _, addr := range to {
+			s.mail.SendAsync("contact", addr, subject, text, htmlBody)
+		}
 	}
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// contactCopyTo is who gets a new Contact us message by email: on the live
+// site, every admin's registered address; with none (or on a dev/test server,
+// whose admins are copied from the live site's and mustn't be mailed about
+// test messages), the contactTo mailbox.
+func (s *Server) contactCopyTo() []string {
+	if s.env == "" {
+		admins, err := s.store.AdminEmails()
+		if err != nil {
+			s.log.Error("contact: listing admin emails", "err", err)
+		}
+		if len(admins) > 0 {
+			return admins
+		}
+	}
+	if s.contactTo != "" {
+		return []string{s.contactTo}
+	}
+	return nil
 }
 
 func contactID(w http.ResponseWriter, r *http.Request) (int64, bool) {

@@ -62,7 +62,7 @@ type Server struct {
 	analytics *analytics.Engine
 	keyChal   *keyChallengeStore // pending private-key ownership challenges
 	mail      mailSender         // outbound transactional email (nil/disabled ok)
-	// contactTo is the single mailbox the public contact form delivers to.
+	// contactTo is the fallback contact mailbox (see SetContactTo).
 	// Empty disables the endpoint; the submitter never chooses a recipient.
 	contactTo string
 	// Emailed replies to the contact inbox; both empty = off (see SetInbound).

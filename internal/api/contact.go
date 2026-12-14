@@ -12,7 +12,7 @@ import (
 // the public pages, without publishing an address for scrapers to harvest.
 //
 // Each message is filed as a conversation in the admin console (see
-// contact_inbox.go), and contactTo gets a heads-up email. The submitter chooses
+// contact_inbox.go), and every admin gets a copy by email (contactCopyTo). The submitter chooses
 // the message, never a destination: nothing here lets a request name a
 // recipient, so the form can't be used as a relay.
 
@@ -21,8 +21,9 @@ import (
 // content through the relay.
 const contactMaxMessage = 4000
 
-// SetContactTo names the mailbox that gets a heads-up for each new message.
-// Empty: messages are still filed for admins, with no email.
+// SetContactTo names a fallback mailbox: it gets the copy of a new message
+// when no admin can (and on a dev server, instead of the admins), and is the
+// Reply-To of our answers while inbound email is off.
 func (s *Server) SetContactTo(addr string) { s.contactTo = strings.TrimSpace(addr) }
 
 type contactReq struct {

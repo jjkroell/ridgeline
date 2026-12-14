@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"net/http"
 	"regexp"
 	"strings"
@@ -191,18 +190,8 @@ func (s *Server) fileInbound(it inboundItem) bool {
 	}
 	s.log.Info("inbound email filed", "id", c.ID, "post", p.ID, "from", from)
 
-	if s.contactTo != "" {
-		who := c.Name
-		if who == "" {
-			who = "Someone (no name given)"
-		}
-		link := s.contactLink(c.ID)
-		subject := fmt.Sprintf("[Ridgeline] %s replied to our contact message", who)
-		text := fmt.Sprintf("%s replied by email:\n\n%s\n\nIt's in the admin console:\n%s\n", who, body, link)
-		htmlBody := fmt.Sprintf(`<p><b>%s</b> replied by email:</p><blockquote style="white-space:pre-wrap">%s</blockquote><p><a href="%s">Open it in the admin console</a>.</p>`,
-			html.EscapeString(who), html.EscapeString(body), html.EscapeString(link))
-		s.mail.SendAsync("contact-inbound", s.contactTo, subject, text, htmlBody)
-	}
+	// No email: their answer waits in the console (the list shows it as
+	// waiting on us). Only the first message is emailed to admins.
 	return true
 }
 

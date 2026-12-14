@@ -15,7 +15,6 @@
 	import EmailLogPanel from '$lib/components/EmailLogPanel.svelte';
 	import SeasonsPanel from '$lib/components/SeasonsPanel.svelte';
 	import EmergencyPanel from '$lib/components/EmergencyPanel.svelte';
-	import SurveyPanel from '$lib/components/SurveyPanel.svelte';
 	import ContactPanel from '$lib/components/ContactPanel.svelte';
 	import CardToggle from '$lib/components/CardToggle.svelte';
 	import { cardOpen } from '$lib/card-open.svelte';
@@ -784,43 +783,49 @@
 		</section>
 
 		<!-- Manual node scrub: delete a node + all its data by public key -->
-		<div class="panel rise mt-6 px-5 py-4" data-card-closed={cards.scrub.closedAttr}>
-			<div class="label normal-case text-fg-faint mb-1"><CardToggle card={cards.scrub}>Scrub node by key</CardToggle></div>
-			<p class="text-fg-faint mb-3 text-xs">
-				Permanently delete a node and all of its stored data points (its adverts + node row), along
-				with any ownership claim, notes, private location and location shares attached to it. Paste
-				the full public key. Irreversible; the node re-appears if it transmits again.
-			</p>
-			<form
-				class="flex flex-wrap items-center gap-2"
-				onsubmit={(e) => {
-					e.preventDefault();
-					scrubNode();
-				}}
-			>
-				<input
-					bind:value={scrubKey}
-					placeholder="public key (hex)"
-					spellcheck="false"
-					autocomplete="off"
-					class="border-line bg-ink-2 text-fg focus:border-coral min-w-0 flex-1 rounded-[var(--radius)] border px-3 py-2 font-mono text-xs outline-none"
-				/>
-				<button
-					type="submit"
-					disabled={scrubbing || !scrubKey.trim()}
-					class="bg-coral/15 text-coral border-coral/40 hover:bg-coral/25 rounded-[var(--radius)] border px-4 py-2 text-sm font-600 transition-colors disabled:opacity-50"
+		<section class="panel rise mt-6" data-card-closed={cards.scrub.closedAttr}>
+			<div class="border-line/70 flex items-center gap-2.5 border-b px-5 py-3.5">
+				<CardToggle card={cards.scrub}>
+					<h2 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">Scrub node by key</h2>
+				</CardToggle>
+				<span data-card-detail class="label normal-case text-fg-faint">delete a node and all its data · irreversible</span>
+			</div>
+			<div class="px-5 py-4">
+				<p class="text-fg-faint mb-3 text-xs">
+					Permanently delete a node and all of its stored data points (its adverts + node row), along
+					with any ownership claim, notes, private location and location shares attached to it. Paste
+					the full public key. Irreversible; the node re-appears if it transmits again.
+				</p>
+				<form
+					class="flex flex-wrap items-center gap-2"
+					onsubmit={(e) => {
+						e.preventDefault();
+						scrubNode();
+					}}
 				>
-					{scrubbing ? 'Scrubbing…' : 'Scrub node'}
-				</button>
-			</form>
-		</div>
+					<input
+						bind:value={scrubKey}
+						placeholder="public key (hex)"
+						spellcheck="false"
+						autocomplete="off"
+						class="border-line bg-ink-2 text-fg focus:border-coral min-w-0 flex-1 rounded-[var(--radius)] border px-3 py-2 font-mono text-xs outline-none"
+					/>
+					<button
+						type="submit"
+						disabled={scrubbing || !scrubKey.trim()}
+						class="bg-coral/15 text-coral border-coral/40 hover:bg-coral/25 rounded-[var(--radius)] border px-4 py-2 text-sm font-600 transition-colors disabled:opacity-50"
+					>
+						{scrubbing ? 'Scrubbing…' : 'Scrub node'}
+					</button>
+				</form>
+			</div>
+		</section>
 
 
 		<MembersPanel />
 		<EmailLogPanel />
 		<SeasonsPanel />
 		<EmergencyPanel />
-		<SurveyPanel />
 		<ChannelsPanel />
 	{/if}
 </div>

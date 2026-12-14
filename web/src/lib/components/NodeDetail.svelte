@@ -540,9 +540,9 @@
 		/>
 	</div>
 
-	<div class="grid gap-5 {compact || narrow ? '' : 'lg:grid-cols-3'}">
+	<div class="grid grid-cols-1 gap-5 {compact || narrow ? '' : 'lg:grid-cols-3'}">
 		<!-- LEFT: hash, map, QR, overview, scores -->
-		<div class="space-y-4 lg:col-span-1">
+		<div class="min-w-0 space-y-4">
 			<!-- Hash ID -->
 			<div class="panel px-5 py-4">
 				<div class="label mb-3 flex items-center justify-between">
@@ -724,7 +724,7 @@
 
 		{#if !compact}
 		<!-- RIGHT: observers, recent packets, neighbors -->
-		<div class="space-y-4 lg:col-span-2">
+		<div class="@container min-w-0 space-y-4 {narrow ? '' : 'lg:col-span-2'}">
 			<!-- Activity heatmap (weekday × hour) -->
 			<section class="panel">
 				<div class="border-line/70 flex items-center gap-2.5 border-b px-5 py-3">
@@ -771,7 +771,7 @@
 			<!-- Heard By (observers that received this node's adverts or direct discover replies, over a
 			     selectable range — adverts are ~30h apart, so 6h often shows none) -->
 			<section class="panel">
-				<div class="border-line/70 flex items-center gap-2.5 border-b px-5 py-3">
+				<div class="border-line/70 flex flex-wrap items-center gap-2.5 border-b px-5 py-3">
 					<h3 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">Heard by</h3>
 					<span class="label tnum">{observers.length} observer{observers.length === 1 ? '' : 's'}</span>
 					<div class="ml-auto flex items-center gap-1">
@@ -791,10 +791,10 @@
 				{:else}
 					<div class="divide-line/40 divide-y">
 						{#each observers as o (o.id)}
-							<div class="flex items-center gap-3 px-5 py-2 text-sm">
+							<div class="flex items-center gap-3 px-5 py-2 text-sm @max-[22rem]:gap-1.5 @max-[22rem]:px-3">
 								<span class="text-fg min-w-0 flex-1 truncate text-xs">{o.name ?? o.id}</span>
 								{#if o.region}<span class="label !text-[0.58rem]">{o.region}</span>{/if}
-								<span class="font-mono text-fg-faint w-32 shrink-0 whitespace-nowrap text-right text-xs tnum">
+								<span class="font-mono text-fg-faint w-32 shrink-0 whitespace-nowrap text-right text-xs tnum @max-[22rem]:w-auto">
 									{#if o.discover}
 										{@const adv = o.count - o.discover}
 										<Tooltip text="{adv} advert{adv === 1 ? '' : 's'} + {o.discover} node-discover repl{o.discover === 1 ? 'y' : 'ies'} heard directly">
@@ -814,7 +814,7 @@
 
 			<!-- Activity history (stored observations, on demand) -->
 			<section class="panel">
-				<div class="border-line/70 flex items-center gap-2.5 border-b px-5 py-3">
+				<div class="border-line/70 flex flex-wrap items-center gap-2.5 border-b px-5 py-3">
 					<h3 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">Activity history</h3>
 					<div class="ml-auto flex items-center gap-1">
 						{#each ranges as r (r.sec)}
@@ -838,12 +838,12 @@
 								type="button"
 								onclick={() => openHistory(h, rk)}
 								title="Open packet details"
-								class="panel-hover flex w-full cursor-pointer items-center gap-3 px-5 py-2 text-left text-sm {pktLoading === rk ? 'opacity-60' : ''}"
+								class="panel-hover flex w-full cursor-pointer flex-wrap items-center gap-3 px-5 py-2 text-left text-sm @max-[22rem]:gap-x-1.5 @max-[22rem]:gap-y-1 @max-[22rem]:px-3 {pktLoading === rk ? 'opacity-60' : ''}"
 							>
 								<Tooltip text={fmtAbs(h.receivedAt)} class="w-10 shrink-0"><span class="font-mono text-fg-faint text-xs tnum">{ago(h.receivedAt)}</span></Tooltip>
 								<span class="label shrink-0 rounded px-1.5 py-0.5 text-[0.56rem] {h.kind === 'advert' ? 'text-signal bg-signal/10' : 'text-sky bg-sky/10'}">{h.kind === 'advert' ? 'SENT' : 'RELAY'}</span>
 								<PayloadTag type={h.payloadType} />
-								<span class="font-mono text-fg-dim min-w-0 flex-1 truncate text-xs">via {h.observerName ?? h.observerId ?? '—'}</span>
+								<span class="font-mono text-fg-dim min-w-0 flex-1 truncate text-xs @max-[22rem]:order-last @max-[22rem]:basis-full">via {h.observerName ?? h.observerId ?? '—'}</span>
 								{#if h.kind === 'relay'}<Tooltip text="this node's position in the packet's path" class="shrink-0"><span class="font-mono text-fg-dim text-xs tnum">hop {h.hopIndex + 1}/{h.pathHops}</span></Tooltip>{/if}
 								<span class="font-mono w-14 shrink-0 text-right text-xs tnum" style="color:{snrColor(h.snr)}">{fmtSnr(h.snr)} dB</span>
 								{#if pktMissing === rk}<span class="text-fg-faint shrink-0 text-[0.6rem]">no longer stored</span>{:else}<span class="text-fg-faint shrink-0 text-xs" aria-hidden="true">›</span>{/if}

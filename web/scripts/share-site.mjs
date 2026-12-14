@@ -12,5 +12,5 @@ const env = loadEnv(process.env.NODE_ENV || 'production', process.cwd(), 'VITE_'
 // logged anywhere to say why.
 await writeFile('build/share-site.json', JSON.stringify({
   name: env.VITE_SITE_NAME || 'Ridgeline',
-  url: (env.VITE_SITE_URL || 'https://ridgeline.ve7kod.ca').replace(/\/+$/, ''),
+  url: (env.VITE_SITE_URL || 'https://ridgeline.meshbc.ca').replace(/\/+$/, ''),
 }) + '\n');

@@ -17,7 +17,7 @@
 <script lang="ts">
 	// Per-page SEO. Go renders the initial public share metadata; this component
 	// takes over once the SPA mounts and updates it during client navigation.
-	const SITE = 'https://ridgeline.ve7kod.ca';
+	const SITE = 'https://ridgeline.meshbc.ca';
 	import { onMount } from 'svelte';
 
 	let {

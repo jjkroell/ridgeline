@@ -122,9 +122,9 @@ type Email struct {
 	Port     int    `json:"port"`     // 587 (STARTTLS) or 465 (implicit TLS)
 	Username string `json:"username"` // SMTP auth user (Brevo SMTP login)
 	Password string `json:"password"` // SMTP auth password / API key
-	From     string `json:"from"`     // envelope + header From, e.g. noreply@ve7kod.ca
+	From     string `json:"from"`     // envelope + header From, e.g. noreply@send.meshbc.ca
 	FromName string `json:"fromName"` // display name, e.g. "Ridgeline"
-	BaseURL  string `json:"baseURL"`  // public origin, e.g. https://ridgeline.ve7kod.ca
+	BaseURL  string `json:"baseURL"`  // public origin, e.g. https://ridgeline.meshbc.ca
 	// ReplyTo is where replies should go when From is an unattended address.
 	// Optional: omitted entirely when empty, so mail keeps its current headers.
 	// Worth setting if anything sent from here ever invites a reply — a message

@@ -43,4 +43,4 @@ Disallow: /identity
 Disallow: /login
 Disallow: /api/
 
-Sitemap: https://ridgeline.ve7kod.ca/sitemap.xml
+Sitemap: https://ridgeline.meshbc.ca/sitemap.xml

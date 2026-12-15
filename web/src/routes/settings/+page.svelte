@@ -122,7 +122,7 @@
 		</dl>
 		<p>
 			<strong>Companions:</strong> in the MeshCore app, open the radio settings, choose the
-			<em>USA/Canada</em> preset, then change the frequency to 909.000. The preset then shows as
+			<em>USA/Canada</em> preset, then change the frequency to 909MHz. The preset then shows as
 			<em>Custom</em>, which is expected.
 		</p>
 		<p>

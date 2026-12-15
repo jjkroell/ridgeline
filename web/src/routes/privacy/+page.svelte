@@ -117,10 +117,10 @@
 			admins can read them. Ask us to delete them at any time.
 		</p>
 		<p>
-			If you write to us through the <a href="/contact" class="text-signal hover:underline">Contact us</a> page, we keep
-			your name, email address and message, our replies, and any email you send back, so the admins can answer
-			you. Only Ridgeline’s admins see them, and your email address is used only to reply to you. If you are signed
-			in, the message is linked to your account. Ask us to delete the conversation at any time.
+			If you write to us through the <a href="/contact" class="text-signal hover:underline">Contact us</a> page (you
+			need to be signed in), we keep your message linked to your account, with your name and email address, our
+			replies, and any email you send back, so the admins can answer you. Only Ridgeline’s admins see them, and
+			your email address is used only to reply to you. Ask us to delete the conversation at any time.
 		</p>
 		<p>
 			A suggestion sent with “Suggest a change”, or an edit sent with “Suggest an edit” on the FAQ or

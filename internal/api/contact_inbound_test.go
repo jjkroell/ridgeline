@@ -28,9 +28,9 @@ func postInbound(t *testing.T, base, secret string, items ...map[string]any) (in
 }
 
 func TestContactInboundReply(t *testing.T) {
-	_, base, fm := inboxEnv(t, true)
+	st, base, fm := inboxEnv(t, true)
 	admin := firstAdmin(t, base)
-	newClient(t, base).do("POST", "/api/contact", map[string]string{"name": "Pat", "email": "pat@visitor.example", "message": "Is VA7XX down?"}, false)
+	postContactAs(t, verifiedMember(t, st, base, "pat@visitor.example", "Pat"), map[string]string{"message": "Is VA7XX down?"})
 	_, list := admin.do("GET", "/api/admin/contact", nil, false)
 	id := strconv.Itoa(int(list["threads"].([]any)[0].(map[string]any)["id"].(float64)))
 

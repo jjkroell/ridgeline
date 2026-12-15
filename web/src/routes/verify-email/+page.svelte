@@ -4,6 +4,10 @@
 	import { page } from '$app/state';
 	import { auth } from '$lib/auth.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import { takeRememberedNext } from '$lib/next-path';
+
+	// Where to go once verified: the page they signed up from, if remembered.
+	let after = $state('/account');
 
 	let phase = $state<'working' | 'ok' | 'error'>('working');
 	let message = $state('');
@@ -23,8 +27,9 @@
 		try {
 			await auth.verifyEmail(token);
 			phase = 'ok';
-			// Verified + logged in — send them into the app shortly.
-			setTimeout(() => goto('/account'), 1500);
+			after = takeRememberedNext('/account');
+			// Verified + logged in — send them on shortly.
+			setTimeout(() => goto(after), 1500);
 		} catch (err) {
 			phase = 'error';
 			message = String((err as Error).message ?? err);
@@ -50,7 +55,7 @@
 			</div>
 			<h2 class="text-fg text-lg font-700">You're verified</h2>
 			<p class="text-fg-dim mt-2 text-sm">Your account is active. Taking you in…</p>
-			<a href="/account" class="text-signal mt-4 inline-block text-sm hover:underline">Continue →</a>
+			<a href={after} class="text-signal mt-4 inline-block text-sm hover:underline">Continue →</a>
 		{:else}
 			<div
 				class="bg-coral/15 text-coral mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full"

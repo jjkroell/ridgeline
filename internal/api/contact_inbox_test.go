@@ -76,19 +76,19 @@ func TestContactLinksSignedInMember(t *testing.T) {
 	member := verifiedMember(t, st, base, "m@example.com", "VA7MEM")
 
 	// With the session's CSRF token: linked to the account, name filled in.
-	if resp, _ := member.do("POST", "/api/contact", map[string]string{"email": "m@example.com", "message": "signed in"}, true); resp.StatusCode != 200 {
+	if resp, _ := member.do("POST", "/api/contact", map[string]string{"message": "signed in"}, true); resp.StatusCode != 200 {
 		t.Fatalf("contact = %d", resp.StatusCode)
 	}
-	// Cookie but no token (what a cross-site form would send): filed as a guest.
-	if resp, _ := member.do("POST", "/api/contact", map[string]string{"name": "Someone", "email": "x@example.com", "message": "no token"}, false); resp.StatusCode != 200 {
-		t.Fatalf("contact = %d", resp.StatusCode)
+	// Cookie but no token (what a cross-site form would send): refused.
+	if resp, _ := member.do("POST", "/api/contact", map[string]string{"name": "Someone", "message": "no token"}, false); resp.StatusCode != 403 {
+		t.Fatalf("no token = %d, want 403", resp.StatusCode)
 	}
 	byBody, _ := contactThreads(t, admin)
 	if th := byBody["signed in"]["thread"].(map[string]any); th["userId"] == nil || th["name"] != "VA7MEM" || th["userName"] != "VA7MEM" {
 		t.Fatalf("signed-in message not linked: %v", th)
 	}
-	if th := byBody["no token"]["thread"].(map[string]any); th["userId"] != nil || th["name"] != "Someone" {
-		t.Fatalf("message without a CSRF token was linked to the account: %v", th)
+	if _, filed := byBody["no token"]; filed {
+		t.Fatal("message without a CSRF token was filed")
 	}
 }
 
@@ -98,8 +98,9 @@ func TestContactInbox(t *testing.T) {
 	member := verifiedMember(t, st, base, "m@example.com", "MEMBER")
 	anon := newClient(t, base)
 
-	if resp := postContact(t, base, `{"name":"Pat","email":"pat@visitor.example","message":"My repeater VA7XX is down.\nCan you look?"}`); resp.StatusCode != 200 {
-		t.Fatalf("contact = %d", resp.StatusCode)
+	pat := verifiedMember(t, st, base, "pat@visitor.example", "Pat")
+	if code := postContactAs(t, pat, map[string]string{"message": "My repeater VA7XX is down.\nCan you look?"}); code != 200 {
+		t.Fatalf("contact = %d", code)
 	}
 	byBody, list := contactThreads(t, admin)
 	if list["waiting"] != float64(1) || len(byBody) != 1 {
@@ -209,7 +210,7 @@ func TestContactCopiesEveryAdmin(t *testing.T) {
 	admin := firstAdmin(t, base)
 	verifiedMember(t, st, base, "second@example.com", "SECOND")
 	verifiedMember(t, st, base, "gone@example.com", "GONE")
-	verifiedMember(t, st, base, "member@example.com", "MEMBER")
+	sender := verifiedMember(t, st, base, "member@example.com", "MEMBER")
 	for email, blocked := range map[string]bool{"second@example.com": false, "gone@example.com": true} {
 		u, _, _ := st.GetUserByEmail(email)
 		st.SetUserAdmin(u.ID, true)
@@ -217,11 +218,11 @@ func TestContactCopiesEveryAdmin(t *testing.T) {
 			st.SetUserBlocked(u.ID, true)
 		}
 	}
-	postContact(t, base, `{"name":"Pat","email":"pat@visitor.example","message":"Is VA7XX down?"}`).Body.Close()
+	postContactAs(t, sender, map[string]string{"message": "Is VA7XX down?"})
 	got := []string{}
 	for _, m := range fm.ofKind("contact") {
 		got = append(got, m.to)
-		if m.replyTo != "" || strings.Contains(m.text, "pat@visitor.example") || !strings.Contains(m.text, "Is VA7XX down?") {
+		if m.replyTo != "" || strings.Contains(m.text, "member@example.com") || !strings.Contains(m.text, "Is VA7XX down?") {
 			t.Fatalf("copy = %+v", m)
 		}
 	}
@@ -250,7 +251,7 @@ func TestContactCopyOnDevGoesToMailboxOnly(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(func() { ts.Close(); st.Close() })
 	firstAdmin(t, ts.URL)
-	postContact(t, ts.URL, `{"name":"Pat","email":"pat@visitor.example","message":"hi"}`).Body.Close()
+	postContactAs(t, verifiedMember(t, st, ts.URL, "pat@visitor.example", "Pat"), map[string]string{"message": "hi"})
 	if c := fm.ofKind("contact"); len(c) != 1 || c[0].to != "team@example.org" {
 		t.Fatalf("dev copy = %+v", c)
 	}

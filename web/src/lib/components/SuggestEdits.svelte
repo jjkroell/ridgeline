@@ -9,11 +9,11 @@
 	// The page marks the area that can be edited with data-editable; only its
 	// plain <p> elements (no class) are offered.
 	import { onMount } from 'svelte';
-	import { page as pageState } from '$app/state';
 	import { auth } from '$lib/auth.svelte';
 	import { edits } from '$lib/api';
 	import Modal from './Modal.svelte';
 	import WordDiff from './WordDiff.svelte';
+	import AccountGate from './AccountGate.svelte';
 
 	let { page }: { page: string } = $props();
 
@@ -115,7 +115,6 @@
 		}
 	}
 
-	const signIn = $derived(`/login?next=${encodeURIComponent(pageState.url.pathname)}`);
 	const field = 'bg-ink-2 text-fg focus:border-signal border-line w-full rounded-[var(--radius)] border px-3 py-2 text-sm outline-none';
 </script>
 
@@ -158,12 +157,7 @@
 		</div>
 		{#if !auth.user}
 			<div class="px-6 py-5">
-				<p class="text-fg-dim text-sm leading-relaxed">
-					Suggestions come from members, so we can let you know what happens to yours. It’s free.
-				</p>
-				<a href={signIn} class="bg-signal/15 text-signal border-signal/40 mt-3 inline-block rounded-[var(--radius)] border px-4 py-2 text-sm font-600"
-					>Sign in or create an account</a
-				>
+				<AccountGate why="Suggested edits come from members, so we can let you know what happens to yours." />
 			</div>
 		{:else if sent}
 			<div class="px-6 py-5">

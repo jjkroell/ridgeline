@@ -1519,6 +1519,32 @@ export interface EmailLogEntry {
   error?: string;
 }
 
+/** One admin action from the admin activity log. */
+export interface AdminLogEntry {
+  id: number;
+  at: string;
+  userId: number;
+  /** The admin's display name at the time. */
+  actor: string;
+  /** The API route, e.g. "POST /api/admin/emergency". */
+  action: string;
+  /** Plain words: "Turned the #sos emergency switch OFF". */
+  summary: string;
+  /** The request in brief (message text and secrets left out). */
+  detail?: string;
+}
+
+export const adminLog = {
+  /** Newest first, 100 at a time; pass the last id seen as `before` for more. */
+  list: (opts: { q?: string; before?: number } = {}) => {
+    const p = new URLSearchParams();
+    if (opts.q) p.set("q", opts.q);
+    if (opts.before) p.set("before", String(opts.before));
+    const qs = p.toString();
+    return get<{ entries: AdminLogEntry[]; more: boolean }>(`/api/admin/log${qs ? `?${qs}` : ""}`);
+  },
+};
+
 export const adminEmailLog = {
   /** Newest first, 100 at a time; pass the last id seen as `before` for more. */
   list: (opts: { kind?: string; q?: string; before?: number } = {}) => {

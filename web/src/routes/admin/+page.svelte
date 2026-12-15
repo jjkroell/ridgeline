@@ -13,6 +13,7 @@
 	import { ago, purgeCascade, roleColor, roleLabel, skippedNote } from '$lib/format';
 	import MembersPanel from '$lib/components/MembersPanel.svelte';
 	import EmailLogPanel from '$lib/components/EmailLogPanel.svelte';
+	import AdminLogPanel from '$lib/components/AdminLogPanel.svelte';
 	import SeasonsPanel from '$lib/components/SeasonsPanel.svelte';
 	import EmergencyPanel from '$lib/components/EmergencyPanel.svelte';
 	import ContactPanel from '$lib/components/ContactPanel.svelte';
@@ -823,6 +824,7 @@
 
 
 		<MembersPanel />
+		<AdminLogPanel />
 		<EmailLogPanel />
 		<SeasonsPanel />
 		<EmergencyPanel />

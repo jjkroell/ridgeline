@@ -647,6 +647,7 @@ func Open(path string) (*Store, error) {
 	db.Exec(`ALTER TABLE contact_threads ADD COLUMN edit_new TEXT NOT NULL DEFAULT ''`)
 	// Closed by an admin ('' = open): set aside at the bottom of the inbox.
 	db.Exec(`ALTER TABLE contact_threads ADD COLUMN closed_at TEXT NOT NULL DEFAULT ''`)
+	db.Exec(adminLogSchema) // admin_log.go
 	// Email verification: new accounts must confirm their address before logging
 	// in. Accounts that predate this feature are grandfathered as verified on the
 	// one-time column add, so nobody is locked out.

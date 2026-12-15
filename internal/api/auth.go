@@ -66,6 +66,11 @@ func (s *Server) requireAdminUser(h userHandler) http.HandlerFunc {
 			writeErr(w, http.StatusForbidden, "admin only")
 			return
 		}
+		// Every change an admin makes is logged (admin_log.go).
+		if isMutating(r.Method) {
+			s.logAdminAction(w, r, u, h)
+			return
+		}
 		h(w, r, u)
 	})
 }

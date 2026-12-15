@@ -15,6 +15,7 @@
 	import { api, CHANNEL_SOURCES, channelSourceColor, type LiveEvent } from '$lib/api';
 	import { ago } from '$lib/format';
 	import Linkify from '$lib/components/Linkify.svelte';
+	import Modal from '$lib/components/Modal.svelte';
 
 	const HISTORY_SEC = 86400;
 	let history = $state<LiveEvent[]>([]);
@@ -109,6 +110,13 @@
 	});
 
 	let adding = $state(false);
+	// The Add window is drawn straight under <body>: inside the phone layout's
+	// scrolling <main> the tab bar paints over its bottom, and main's touch
+	// handlers (pull to refresh, edge swipe back) would see its scrolling.
+	function portal(node: HTMLElement) {
+		document.body.appendChild(node);
+		return { destroy: () => node.remove() };
+	}
 	// Which add form shows — one channel type at a time.
 	let addKind = $state<'hashtag' | 'private'>('hashtag');
 	const addKinds = [
@@ -139,7 +147,9 @@
 		CHANNEL_SOURCES.filter((s) => discoverableNew.some((d) => d.source === s.id))
 	);
 	function addDiscovered(name: string) {
-		if (!channels.addHashtag(name)) { adding = false; open(channels.list[channels.list.length - 1].id); }
+		// The window stays open so several can be added in a row; each added
+		// channel drops out of the list and shows in Your channels behind it.
+		channels.addHashtag(name);
 	}
 	// Refresh the discovered list each time the Add panel opens, so a channel
 	// confirmed while the page is open shows up (the endpoint is served from
@@ -192,11 +202,19 @@
 	{#if pane === 'list'}
 		<div class="mb-3 flex items-center justify-between">
 			<span class="text-fg-faint font-mono text-[0.62rem]">{channels.list.length} channels · in this browser</span>
-			<button onclick={() => (adding = !adding)} class="border-line text-fg-dim active:text-fg rounded-full border px-3 py-1 text-xs font-600">{adding ? 'Close' : '+ Add'}</button>
+			<button onclick={() => (adding = true)} class="border-line text-fg-dim active:text-fg rounded-full border px-3 py-1 text-xs font-600">+ Add</button>
 		</div>
 
 		{#if adding}
-			<div class="border-line/60 bg-panel mb-3 space-y-4 rounded-2xl border p-4">
+			<div use:portal>
+			<Modal onclose={() => (adding = false)}>
+			<div class="border-line/70 flex items-center gap-3 border-b px-4 py-3">
+				<h2 class="font-display text-fg flex-1 text-base font-700">Add a channel</h2>
+				<button onclick={() => (adding = false)} aria-label="Close" class="text-fg-dim active:text-fg grid h-9 w-9 place-items-center rounded-full"
+					><svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button
+				>
+			</div>
+			<div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
 				<div data-seg class="border-line flex rounded-full border p-0.5" role="tablist" aria-label="Channel type">
 					{#each addKinds as k (k.id)}
 						<button type="button" role="tab" aria-selected={addKind === k.id} onclick={() => (addKind = k.id)} class="flex-1 rounded-full py-1.5 text-xs font-600 {addKind === k.id ? 'bg-signal/15 text-signal' : 'text-fg-dim'}">{k.label}</button>
@@ -245,6 +263,8 @@
 						{#if privateErr}<div class="text-coral text-xs">{privateErr}</div>{/if}
 					</form>
 				{/if}
+			</div>
+			</Modal>
 			</div>
 		{/if}
 

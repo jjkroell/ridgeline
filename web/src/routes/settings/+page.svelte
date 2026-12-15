@@ -122,8 +122,8 @@
 		</dl>
 		<p>
 			<strong>Companions:</strong> in the MeshCore app, open the radio settings, choose the
-			<em>USA/Canada</em> preset, then change the frequency to 909.000. The preset then shows as
-			<em>Custom</em>, which is expected.
+			<em>USA/Canada</em> preset, then change the frequency to 909Mhz. The preset then shows
+			as <em>Custom</em>, which is expected.
 		</p>
 		<p>
 			<strong>Repeaters and room servers:</strong> use the radio settings in the app when you manage

@@ -338,7 +338,7 @@ func okHref(h string) bool {
 
 // escape makes text safe as Svelte template text.
 func escape(s string) string {
-	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "{", "&#123;", "}", "&#125;", " ", "&nbsp;")
+	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "{", "&#123;", "}", "&#125;", " ", "&nbsp;", "\u2009", "&thinsp;")
 	return r.Replace(s)
 }
 
@@ -454,14 +454,113 @@ func Apply(src string, p Paragraph, newMarkup string) (string, error) {
 		if strings.TrimSpace(closing) != "" {
 			closing = ""
 		}
-		inner = "\n" + strings.Join(wrap(line, indent), "\n") + "\n" + closing
+		var old [][]string // the original's words, line by line
+		limit := Width     // the formatter counts tabs its own way: allow the original's widest line
+		for _, l := range lines[1 : len(lines)-1] {
+			if w := words(strings.TrimSpace(l)); len(w) > 0 {
+				old = append(old, w)
+				limit = max(limit, lineWidth(l))
+			}
+		}
+		inner = "\n" + strings.Join(rewrap(words(line), old, indent, limit), "\n") + "\n" + closing
 	}
 	return src[:p.Start] + inner + src[p.End:], nil
 }
 
-// wrap breaks one line of HTML at spaces outside tags, so no line passes
-// Width (a single long word may).
-func wrap(line, indent string) []string {
+// rewrap lays out the new words keeping the original paragraph's line
+// breaks wherever it can, so a pull request shows only the lines that really
+// changed. Each break of the original (after some word) is carried over to
+// the same place among the new words, found by matching the words the two
+// share (longest common subsequence). A line that ends up longer than limit
+// carries its extra words to the next line; one that ends up short is left
+// short.
+func rewrap(nw []string, old [][]string, indent string, limit int) []string {
+	var ow []string
+	var ends []int // index in ow of each original line's last word
+	for _, l := range old {
+		ow = append(ow, l...)
+		ends = append(ends, len(ow)-1)
+	}
+	n, m := len(ow), len(nw)
+	lcs := make([][]int, n+1)
+	for i := range lcs {
+		lcs[i] = make([]int, m+1)
+	}
+	for i := n - 1; i >= 0; i-- {
+		for j := m - 1; j >= 0; j-- {
+			if ow[i] == nw[j] {
+				lcs[i][j] = lcs[i+1][j+1] + 1
+			} else {
+				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
+			}
+		}
+	}
+	match := make([]int, n) // old word → new word, or -1
+	for i := range match {
+		match[i] = -1
+	}
+	for i, j := 0, 0; i < n && j < m; {
+		switch {
+		case ow[i] == nw[j]:
+			match[i] = j
+			i++
+			j++
+		case lcs[i+1][j] >= lcs[i][j+1]:
+			i++
+		default:
+			j++
+		}
+	}
+	// A break after old word e goes after the new word matched to the last
+	// kept word at or before e (words added at a break join the line above).
+	var cuts []int
+	last := 0
+	for _, e := range ends[:max(len(ends)-1, 0)] {
+		cut := 0
+		for i := e; i >= 0; i-- {
+			if match[i] >= 0 {
+				cut = match[i] + 1
+				break
+			}
+		}
+		if cut > last && cut < m {
+			cuts = append(cuts, cut)
+			last = cut
+		}
+	}
+	cuts = append(cuts, m)
+	var rows [][]string
+	start := 0
+	for _, c := range cuts {
+		if c > start {
+			rows = append(rows, nw[start:c:c])
+			start = c
+		}
+	}
+	// A line that got too long pushes its last words onto the start of the
+	// next line (a new last line if need be); that one may then overflow in
+	// turn, and so on until a line has room.
+	for i := 0; i < len(rows); i++ {
+		for len(rows[i]) > 1 && lineWidth(indent+strings.Join(rows[i], " ")) > limit {
+			w := rows[i][len(rows[i])-1]
+			rows[i] = rows[i][:len(rows[i])-1]
+			if i+1 == len(rows) {
+				rows = append(rows, nil)
+			}
+			rows[i+1] = append([]string{w}, rows[i+1]...)
+		}
+	}
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = indent + strings.Join(r, " ")
+	}
+	return out
+}
+
+func lineWidth(s string) int { return utf8.RuneCountInString(strings.ReplaceAll(s, "\t", "    ")) }
+
+// words splits a line of HTML at spaces outside tags.
+func words(line string) []string {
 	var words []string
 	var cur strings.Builder
 	inTag := false
@@ -472,7 +571,7 @@ func wrap(line, indent string) []string {
 		case r == '>':
 			inTag = false
 		}
-		if r == ' ' && !inTag {
+		if (r == ' ' || r == '\t') && !inTag {
 			if cur.Len() > 0 {
 				words = append(words, cur.String())
 				cur.Reset()
@@ -484,21 +583,5 @@ func wrap(line, indent string) []string {
 	if cur.Len() > 0 {
 		words = append(words, cur.String())
 	}
-	width := func(s string) int { return utf8.RuneCountInString(strings.ReplaceAll(s, "\t", "    ")) }
-	var out []string
-	l := indent
-	for _, w := range words {
-		if l != indent && width(l)+1+width(w) > Width {
-			out = append(out, l)
-			l = indent
-		}
-		if l != indent {
-			l += " "
-		}
-		l += w
-	}
-	if l != indent {
-		out = append(out, l)
-	}
-	return out
+	return words
 }

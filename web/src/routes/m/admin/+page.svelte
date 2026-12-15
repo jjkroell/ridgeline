@@ -7,6 +7,7 @@
 	import { purgeCascade, roleColor, skippedNote } from '$lib/format';
 	import MembersPanel from '$lib/components/MembersPanel.svelte';
 	import EmailLogPanel from '$lib/components/EmailLogPanel.svelte';
+	import AdminLogPanel from '$lib/components/AdminLogPanel.svelte';
 	import SeasonsPanel from '$lib/components/SeasonsPanel.svelte';
 	import EmergencyPanel from '$lib/components/EmergencyPanel.svelte';
 	import ContactPanel from '$lib/components/ContactPanel.svelte';
@@ -364,6 +365,7 @@
 
 		<div class="mt-5">
 			<MembersPanel compact />
+			<AdminLogPanel compact />
 			<EmailLogPanel compact />
 			<SeasonsPanel compact />
 			<EmergencyPanel compact />

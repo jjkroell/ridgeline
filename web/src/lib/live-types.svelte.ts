@@ -50,11 +50,9 @@ class LiveTypes {
 		this.#save();
 	}
 
-	/** Show only this group (or everything again, if it's already the only one). */
-	only(id: string) {
-		const rest = FEED_TYPES.map((t) => t.id).filter((t) => t !== id);
-		const already = this.hidden.length === rest.length && rest.every((t) => this.hidden.includes(t));
-		this.hidden = already ? [] : rest;
+	/** Hide everything, to then pick the few to watch. */
+	hideAll() {
+		this.hidden = FEED_TYPES.map((t) => t.id);
 		this.#save();
 	}
 
@@ -74,7 +72,7 @@ class LiveTypes {
 
 	get summary() {
 		const n = FEED_TYPES.length - this.hidden.length;
-		return n === FEED_TYPES.length ? 'All' : `${n} of ${FEED_TYPES.length}`;
+		return n === FEED_TYPES.length ? 'All' : n === 0 ? 'None' : `${n}/${FEED_TYPES.length}`;
 	}
 }
 

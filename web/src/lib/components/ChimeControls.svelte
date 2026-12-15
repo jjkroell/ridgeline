@@ -10,6 +10,7 @@
 	import { chime, CHORDS, RINGS } from '$lib/live-audio.svelte';
 	import Tooltip from '$lib/components/Tooltip.svelte';
 	import { seasonal } from '$lib/seasonal.svelte';
+	import MapSection from './MapSection.svelte';
 
 	onMount(() => chime.load());
 
@@ -22,7 +23,7 @@
 	}
 </script>
 
-<div class="label mb-1">Audio</div>
+<MapSection id="audio" title="Audio" summary={chime.on ? 'On' : 'Off'} changed={chime.on}>
 <Tooltip
 	text={chime.on ? 'Mute node chimes' : seasonal.sound('GroupText')?.tune === 'jingle' ? "Play Jingle Bells as pulses reach nodes (and Santa's ho ho ho once a minute)" : 'Play a soft wind chime as pulses reach nodes'}
 	class="block w-full"
@@ -114,3 +115,4 @@
 		</div>
 	</div>
 {/if}
+</MapSection>

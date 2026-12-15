@@ -349,7 +349,7 @@
 	<BasemapSelector compact posClass="top-14 left-3" />
 	{/if}
 	<!-- Bottom-left: packet speed (tap to step ¼× … 3×) and the seasonal theme toggle (only in season). -->
-	<div class="absolute bottom-3 left-3 z-20 flex gap-2">
+	<div class="absolute right-16 bottom-3 left-3 z-20 flex flex-wrap-reverse gap-2">
 	<button
 		onclick={() => liveSpeed.cycle()}
 		aria-label="Packet speed {speedLabel(liveSpeed.value)}, tap to change"

@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { nextPath } from '$lib/next-path';
+	import { nextPath, rememberNext } from '$lib/next-path';
 	import { auth } from '$lib/auth.svelte';
 	import { authApi, AuthError } from '$lib/api';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 
-	let mode = $state<'login' | 'register' | 'forgot'>('login');
+	// ?mode=register opens on Create account (e.g. from “You need an account”).
+	let mode = $state<'login' | 'register' | 'forgot'>(page.url.searchParams.get('mode') === 'register' ? 'register' : 'login');
 	let email = $state('');
 	let password = $state('');
 	let displayName = $state('');
@@ -39,6 +40,7 @@
 				return;
 			}
 			if (mode === 'register') {
+				rememberNext(page.url);
 				const r = await auth.register(email.trim(), password, displayName.trim());
 				if (r.verificationSent) {
 					sentTo = r.email ?? email.trim();

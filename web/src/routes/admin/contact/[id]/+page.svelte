@@ -9,6 +9,7 @@
 	import Seo from '$lib/components/Seo.svelte';
 	import ContactReplyPanel from '$lib/components/ContactReplyPanel.svelte';
 	import Modal from '$lib/components/Modal.svelte';
+	import WordDiff from '$lib/components/WordDiff.svelte';
 	import { adminContact, type ContactPost, type ContactThread } from '$lib/api';
 	import { ago } from '$lib/format';
 	import { auth } from '$lib/auth.svelte';
@@ -101,9 +102,16 @@
 	let ghBody = $state('');
 	let ghBusy = $state(false);
 	let ghErr = $state('');
+	const isEdit = $derived(thread?.kind === 'edit');
+	// Markup → the text a reader sees, for the before/after.
+	const plain = (m: string) =>
+		m
+			.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+			.replace(/\*\*|`/g, '')
+			.replace(/(^|[^\p{L}\p{N}])_|_(?=$|[^\p{L}\p{N}])/gu, '$1');
 	function openGitHub() {
-		ghTitle = thread?.subject ?? '';
-		ghBody = original;
+		ghTitle = isEdit ? 'Suggested edit: ' + (thread?.subject ?? '').replace(/^Edit: /, '') : (thread?.subject ?? '');
+		ghBody = isEdit ? (thread?.editNew ?? '') : original;
 		ghErr = '';
 		ghOpen = true;
 	}
@@ -170,7 +178,7 @@
 
 <Seo title="Contact message — Admin" description="A Contact us message (admins only)." path={`/admin/contact/${id}`} />
 
-<PageHeader eyebrow={thread?.kind === 'suggestion' ? 'Admin · Suggestion' : 'Admin · Contact messages'} title={thread?.subject || (err ? 'Message not found' : '…')}>
+<PageHeader eyebrow={thread?.kind === 'suggestion' ? 'Admin · Suggestion' : thread?.kind === 'edit' ? 'Admin · Suggested edit' : 'Admin · Contact messages'} title={thread?.subject || (err ? 'Message not found' : '…')}>
 	<a href="/admin" class="label hover:text-signal transition-colors">← Admin</a>
 </PageHeader>
 
@@ -217,29 +225,44 @@
 			{/if}
 		</div>
 
-		{#if t.kind === 'suggestion'}
+		{#if t.kind === 'suggestion' || t.kind === 'edit'}
 			<div class="border-violet/40 bg-violet/5 mb-5 rounded-[var(--radius)] border px-4 py-3 text-sm">
 				<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-					<span class="bg-violet/15 text-violet rounded-full px-2 py-0.5 text-[0.65rem] font-600">Suggestion</span>
-					<span class="text-fg-dim text-xs">Page: <span class="text-fg">{t.page || 'not given'}</span></span>
+					<span class="bg-violet/15 text-violet rounded-full px-2 py-0.5 text-[0.65rem] font-600">{isEdit ? 'Suggested edit' : 'Suggestion'}</span>
+					<span class="text-fg-dim text-xs"
+						>Page: {#if isEdit && t.page}<a href={t.page} target="_blank" rel="noopener" class="text-fg hover:text-signal">{t.page} ↗</a>{:else}<span class="text-fg"
+								>{t.page || 'not given'}</span
+							>{/if}</span
+					>
 					<span class="text-fg-dim text-xs">{t.credit ? `Credit as ${t.name || 'their display name'}` : 'Not to be named on GitHub'}</span>
 					<span class="ml-auto">
 						{#if t.ghIssue}
 							<a href={t.ghUrl} target="_blank" rel="noopener" class="text-violet text-xs font-600 hover:underline"
-								>Issue #{t.ghIssue} · {ghStatus(t)} ↗</a
+								>{isEdit ? 'Pull request' : 'Issue'} #{t.ghIssue} · {isEdit
+									? t.ghState === 'closed'
+										? t.ghReason === 'completed'
+											? 'merged'
+											: 'closed without merging'
+										: 'open'
+									: ghStatus(t)} ↗</a
 							>
 						{:else if githubRepo}
 							<button onclick={openGitHub} class="bg-violet text-ink rounded-[var(--radius)] px-3 py-1 text-xs font-700"
-								>Send to GitHub</button
+								>{isEdit ? 'Open pull request' : 'Send to GitHub'}</button
 							>
 						{:else}
 							<span class="text-fg-faint text-xs" title="Add a GitHub token and repository to the server settings">GitHub isn’t connected on this server</span>
 						{/if}
 					</span>
 				</div>
+				{#if isEdit && t.editOld && t.editNew}
+					<div class="border-line/60 bg-ink-2/40 mt-3 rounded-[var(--radius)] border px-3 py-2">
+						<WordDiff before={plain(t.editOld)} after={plain(t.editNew)} />
+					</div>
+				{/if}
 				{#if t.ghIssue}
 					<p class="text-fg-faint mt-2 text-xs">
-						Checked hourly. When it’s closed as done, {t.name || 'the member'} gets an email saying it shipped.
+						Checked hourly. When it’s {isEdit ? 'merged' : 'closed as done'}, {t.name || 'the member'} gets an email saying it shipped.
 					</p>
 				{/if}
 			</div>
@@ -252,7 +275,7 @@
 				<li class="rounded-[var(--radius)] border px-4 py-3 {kindStyle[p.kind]}">
 					<div class="mb-1.5 flex flex-wrap items-baseline gap-x-3 text-xs">
 						<span class="font-600 {p.kind === 'reply' ? 'text-signal' : p.kind === 'note' ? 'text-fg-dim' : p.kind === 'github' ? 'text-violet' : 'text-amber'}"
-							>{kindLabel[p.kind]}</span
+							>{p.kind === 'message' && isEdit ? 'Their reason' : kindLabel[p.kind]}</span
 						>
 						<span class="text-fg-dim"
 							>{p.kind === 'github' ? p.author || 'checked automatically' : p.kind === 'note' || p.kind === 'reply' ? p.author || 'an admin' : t.name || 'the sender'}</span
@@ -308,24 +331,36 @@
 			<Modal onclose={() => (ghOpen = false)} size="2xl">
 				<form onsubmit={sendGitHub} class="flex min-h-0 flex-col">
 					<div class="border-line/70 flex items-center gap-3 border-b px-6 py-4">
-						<h2 class="font-display text-fg flex-1 text-lg font-700">Send to GitHub</h2>
+						<h2 class="font-display text-fg flex-1 text-lg font-700">{isEdit ? 'Open a pull request' : 'Send to GitHub'}</h2>
 						<span class="text-fg-faint font-mono text-xs">{githubRepo}</span>
 					</div>
 					<div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
 						<p class="text-fg-dim text-sm leading-relaxed">
-							This opens a public issue with the “suggestion” label. Tidy the wording if you like: fix
-							typos, remove anything personal. {t.name || 'The member'} is emailed the link.
+							{#if isEdit}
+								This puts the new wording into that one paragraph of the page’s source on a new branch and
+								opens a public pull request labelled “suggestion”. You can adjust the wording first. Nothing
+								changes on the site until the pull request is merged and deployed.
+							{:else}
+								This opens a public issue with the “suggestion” label. Tidy the wording if you like: fix
+								typos, remove anything personal.
+							{/if}
+							{t.name || 'The member'} is emailed the link.
 						</p>
 						<label class="block">
 							<span class="label normal-case text-fg-dim mb-1.5 block">Title</span>
 							<input bind:value={ghTitle} maxlength="200" class="bg-ink-2 text-fg focus:border-signal border-line w-full rounded-[var(--radius)] border px-3 py-2 text-sm outline-none" />
 						</label>
 						<label class="block">
-							<span class="label normal-case text-fg-dim mb-1.5 block">Description</span>
-							<textarea bind:value={ghBody} rows="9" maxlength="10000" class="bg-ink-2 text-fg focus:border-signal border-line w-full resize-y rounded-[var(--radius)] border px-3 py-2 font-mono text-sm outline-none"></textarea>
+							<span class="label normal-case text-fg-dim mb-1.5 block">{isEdit ? 'New wording' : 'Description'}</span>
+							<textarea bind:value={ghBody} rows={isEdit ? 6 : 9} maxlength="10000" class="bg-ink-2 text-fg focus:border-signal border-line w-full resize-y rounded-[var(--radius)] border px-3 py-2 font-mono text-sm outline-none"></textarea>
 						</label>
+						{#if isEdit && t.editOld}
+							<div class="border-line/60 rounded-[var(--radius)] border px-3 py-2">
+								<WordDiff before={plain(t.editOld)} after={plain(ghBody)} />
+							</div>
+						{/if}
 						<div class="border-line/60 text-fg-faint rounded-[var(--radius)] border border-dashed px-3 py-2 text-xs leading-relaxed">
-							Added at the end:<br />
+							{isEdit ? 'The pull request also shows their reason, the before and after, and:' : 'Added at the end:'}<br />
 							{#if t.page}<b>Page:</b> {t.page}<br />{/if}
 							<i>Suggested by {t.credit && t.name ? t.name : 'a Ridgeline member'} through Ridgeline’s Contact us page, and sent here by an admin.</i>
 							<br />@names are not linked, so nobody on GitHub is pinged.
@@ -337,7 +372,7 @@
 						<button
 							disabled={ghBusy || !ghTitle.trim() || !ghBody.trim()}
 							class="bg-violet text-ink rounded-[var(--radius)] px-4 py-2 text-sm font-700 disabled:opacity-40"
-							>{ghBusy ? 'Opening…' : 'Open the issue'}</button
+							>{ghBusy ? 'Opening…' : isEdit ? 'Open the pull request' : 'Open the issue'}</button
 						>
 					</div>
 				</form>

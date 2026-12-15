@@ -117,14 +117,16 @@
 			admins can read them. Ask us to delete them at any time.
 		</p>
 		<p>
-			If you write to us through the <a href="/contact" class="text-signal hover:underline">Contact us</a> page, we keep
-			your name, email address and message, our replies, and any email you send back, so the admins can answer
-			you. Only Ridgeline’s admins see them, and your email address is used only to reply to you. If you are signed
-			in, the message is linked to your account. Ask us to delete the conversation at any time.
+			If you write to us through the <a href="/contact" class="text-signal hover:underline">Contact us</a> page (you
+			need to be signed in), we keep your message linked to your account, with your name and email address, our
+			replies, and any email you send back, so the admins can answer you. Only Ridgeline’s admins see them, and
+			your email address is used only to reply to you. Ask us to delete the conversation at any time.
 		</p>
 		<p>
-			A suggestion sent with “Suggest a change” is kept the same way. If an admin takes it up, its title,
-			description and the page it’s about are published as an issue on Ridgeline’s public GitHub project,
+			A suggestion sent with “Suggest a change”, or an edit sent with “Suggest an edit” on the FAQ or
+			Settings page, is kept the same way. If an admin takes it up, its title,
+			description and the page it’s about (for an edit, the new wording and your reason) are published
+			as an issue or pull request on Ridgeline’s public GitHub project,
 			with your display name only if you ticked “Credit me by name”. Your email address is never published;
 			we use it to tell you the issue’s link and when it’s done. Deleting it here doesn’t remove a published
 			issue; ask us and we will.

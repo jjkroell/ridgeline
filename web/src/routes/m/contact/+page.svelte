@@ -12,6 +12,6 @@
 	</p>
 	<ContactTabs mobile />
 	<p class="text-fg-faint mt-6 text-xs leading-relaxed">
-		Your email is used only to reply to you and is never published. See <a href="/privacy" class="text-signal">Privacy</a>.
+		Your account’s email is used only to reply to you and is never published. See <a href="/privacy" class="text-signal">Privacy</a>.
 	</p>
 </div>

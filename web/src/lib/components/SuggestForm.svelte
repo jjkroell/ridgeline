@@ -6,6 +6,7 @@
 	import { page as pageState } from '$app/state';
 	import { auth } from '$lib/auth.svelte';
 	import { suggestions } from '$lib/api';
+	import AccountGate from './AccountGate.svelte';
 
 	let { mobile = false }: { mobile?: boolean } = $props();
 
@@ -19,9 +20,6 @@
 	let sent = $state(false);
 	let error = $state('');
 
-	const signIn = $derived(
-		`${mobile ? '/m/login' : '/login'}?next=${encodeURIComponent((mobile ? '/m/contact' : '/contact') + '?tab=suggest')}`
-	);
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -50,18 +48,7 @@
 {#if !auth.ready}
 	<p class="text-fg-faint text-sm">Loading…</p>
 {:else if !auth.user}
-	<div class="border-line/70 rounded-[var(--radius)] border px-4 py-4">
-		<p class="text-fg text-sm font-600">Sign in to suggest a change</p>
-		<p class="text-fg-dim mt-1 text-sm leading-relaxed">
-			Suggestions come from members, so we can let you know what happens to yours. It’s free, and an
-			account also lets you claim your nodes.
-		</p>
-		<a
-			href={signIn}
-			class="bg-signal/15 text-signal border-signal/40 hover:bg-signal/25 mt-3 inline-block rounded-[var(--radius)] border px-4 py-2 text-sm font-600 transition-colors"
-			>Sign in or create an account</a
-		>
-	</div>
+	<AccountGate {mobile} why="Suggestions come from members, so we can let you know what happens to yours." />
 {:else if sent}
 	<div class="border-signal/40 bg-signal/10 rounded-[var(--radius)] border px-4 py-3">
 		<p class="text-signal text-sm font-600">Thanks, your suggestion is with the admins.</p>

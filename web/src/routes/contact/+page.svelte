@@ -20,6 +20,6 @@
 	</header>
 	<ContactTabs />
 	<p class="text-fg-faint mt-8 text-xs leading-relaxed">
-		Your email is used only to reply to you and is never published. See <a href="/privacy" class="text-signal hover:underline">Privacy</a>.
+		Your account’s email is used only to reply to you and is never published. See <a href="/privacy" class="text-signal hover:underline">Privacy</a>.
 	</p>
 </article>

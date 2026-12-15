@@ -70,6 +70,7 @@ type Server struct {
 	inboundDomain, inboundSecret string
 	// Suggestions go to GitHub through this (nil = not connected; see suggestions.go).
 	gh      *github.Client
+	editSrc editSource // page sources for suggested edits (edits.go)
 	ghLabel string
 	// Observer token auth for the JWT broker, and which observers have used it
 	// so far. Inert until SetMQTTAuth supplies an audience.
@@ -188,6 +189,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("POST /api/contact", s.contact)
 	mux.HandleFunc("POST /api/suggestions", s.requireUser(s.suggest))
+	mux.HandleFunc("GET /api/edits", s.editsEnabled)
+	mux.HandleFunc("POST /api/edits/source", s.requireUser(s.editSourceParagraph))
+	mux.HandleFunc("POST /api/edits", s.requireUser(s.suggestEdit))
 	mux.HandleFunc("POST /api/contact/inbound/{secret}", s.inboundEmail)
 	mux.HandleFunc("GET /api/stats", s.stats)
 	mux.HandleFunc("GET /api/page-summary", s.pageSummaryAPI)

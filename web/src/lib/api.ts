@@ -1412,7 +1412,7 @@ export interface ContactThread {
   waiting: boolean;
   posts: number;
   /** contact = the Contact us form; suggestion = Suggest a change (subject = its title). */
-  kind: "contact" | "suggestion";
+  kind: "contact" | "suggestion" | "edit";
   /** Suggestions: the page it's about, if they said. */
   page?: string;
   /** Suggestions: they agreed to be named on GitHub. */
@@ -1424,6 +1424,9 @@ export interface ContactThread {
   ghState?: string;
   /** Why it closed: completed, not_planned, duplicate, deleted. */
   ghReason?: string;
+  /** Edits: the paragraph's markup before, and as suggested. */
+  editOld?: string;
+  editNew?: string;
 }
 /** message = theirs from the form, note = admins only, reply = we emailed it,
  *  inbound = their emailed answer, github = sent to / closed on GitHub. */
@@ -1451,6 +1454,16 @@ export const adminContact = {
   /** Open the GitHub issue for a suggestion (title/body as the admin tidied them). */
   toGitHub: (csrf: string, id: number, title: string, body: string) =>
     mutate<{ post: ContactPost; issue: number; url: string }>(`/api/admin/contact/${id}/github`, "POST", csrf, { title, body }),
+};
+
+/** Members: suggest an edit to a paragraph of the FAQ or Settings page. Markup:
+ *  **bold**, _italic_, `code`, [link text](/address). */
+export const edits = {
+  enabled: () => get<{ enabled: boolean; pages: string[] }>("/api/edits"),
+  source: (csrf: string, page: string, text: string) =>
+    mutate<{ markup: string; section: string; heading: string }>("/api/edits/source", "POST", csrf, { page, text }),
+  send: (csrf: string, e: { page: string; old: string; new: string; why: string; credit: boolean }) =>
+    mutate<{ ok: boolean }>("/api/edits", "POST", csrf, e),
 };
 
 /** Members: suggest a change to the site (Contact us → Suggest a change). */

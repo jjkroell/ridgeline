@@ -1311,3 +1311,15 @@ html[data-solid] [data-cm-backdrop] {
 	border-bottom-color: transparent !important;
 	margin-bottom: 0 !important;
 }
+
+/* Suggest an edit (SuggestEdits.svelte): while picking, the paragraphs that
+   can be reworded are outlined and clickable. */
+body[data-edit-picking] [data-editable] p:not([class]) {
+	cursor: pointer;
+	outline: 1px dashed color-mix(in srgb, var(--color-signal) 45%, transparent);
+	outline-offset: 4px;
+	border-radius: 2px;
+}
+body[data-edit-picking] [data-editable] p:not([class]):hover {
+	background: color-mix(in srgb, var(--color-signal) 10%, transparent);
+}

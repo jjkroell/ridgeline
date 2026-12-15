@@ -36,7 +36,7 @@
 </div>
 
 {#if tab === 'message'}
-	<ContactForm />
+	<ContactForm {mobile} />
 {:else}
 	<SuggestForm {mobile} />
 {/if}

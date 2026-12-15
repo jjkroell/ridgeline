@@ -17,7 +17,7 @@ type RFNeighbor struct {
 	PublicKey string   `json:"publicKey"`
 	Name      string   `json:"name,omitempty"`
 	Role      string   `json:"role,omitempty"`
-	SNR       *float64 `json:"snr,omitempty"` // as heard by the reporter
+	SNR       *float64 `json:"snr,omitempty"`     // as heard by the reporter
 	HeardAt   string   `json:"heardAt,omitempty"` // reportedAt − heard_secs_ago; empty = unknown
 	Scopes    string   `json:"scopes,omitempty"`
 	Status    string   `json:"status,omitempty"`

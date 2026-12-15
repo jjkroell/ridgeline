@@ -3,6 +3,7 @@
 	// standalone static page with its own fonts and palette; now a themed route
 	// in the app shell so it follows whichever theme the visitor has chosen.
 	import Seo from '$lib/components/Seo.svelte';
+	import SuggestEdits from '$lib/components/SuggestEdits.svelte';
 
 	const current = [
 		{ k: 'Frequency', v: '909.000 MHz' },
@@ -55,7 +56,7 @@
 	path="/faq"
 />
 
-<article class="faq mx-auto max-w-3xl px-6 py-12 leading-relaxed">
+<article data-editable class="faq mx-auto max-w-3xl px-6 py-12 leading-relaxed">
 	<header class="mb-10">
 		<p class="label text-signal mb-2">Network change · Completed October 1st 2026</p>
 		<h1 class="font-display text-fg text-3xl font-900 tracking-tight sm:text-4xl">
@@ -67,6 +68,8 @@
 			old channel, what to do to it.
 		</p>
 	</header>
+
+	<SuggestEdits page="/faq" />
 
 	<!-- Current vs retired -->
 	<div class="grid gap-4 sm:grid-cols-2">

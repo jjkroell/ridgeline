@@ -123,8 +123,10 @@
 			in, the message is linked to your account. Ask us to delete the conversation at any time.
 		</p>
 		<p>
-			A suggestion sent with “Suggest a change” is kept the same way. If an admin takes it up, its title,
-			description and the page it’s about are published as an issue on Ridgeline’s public GitHub project,
+			A suggestion sent with “Suggest a change”, or an edit sent with “Suggest an edit” on the FAQ or
+			Settings page, is kept the same way. If an admin takes it up, its title,
+			description and the page it’s about (for an edit, the new wording and your reason) are published
+			as an issue or pull request on Ridgeline’s public GitHub project,
 			with your display name only if you ticked “Credit me by name”. Your email address is never published;
 			we use it to tell you the issue’s link and when it’s done. Deleting it here doesn’t remove a published
 			issue; ask us and we will.

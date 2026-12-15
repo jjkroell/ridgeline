@@ -7,6 +7,7 @@
 	// allowed ranges: txdelay/direct.txdelay 0–2, advert.interval 60–240 min
 	// (0 = off), flood.advert.interval 3–168 h, rxdelay 0–20.
 	import Seo from '$lib/components/Seo.svelte';
+	import SuggestEdits from '$lib/components/SuggestEdits.svelte';
 	import { onMount } from 'svelte';
 
 	const radio = [
@@ -90,7 +91,7 @@
 	</ol>
 {/snippet}
 
-<article class="st mx-auto max-w-3xl px-6 py-12 leading-relaxed">
+<article data-editable class="st mx-auto max-w-3xl px-6 py-12 leading-relaxed">
 	<header class="mb-8">
 		<p class="label text-signal mb-2">Settings</p>
 		<h1 class="font-display text-fg text-3xl font-900 tracking-tight sm:text-4xl">
@@ -102,6 +103,8 @@
 			down keeps it from competing with its neighbours for airtime.
 		</p>
 	</header>
+
+	<SuggestEdits page="/settings" />
 
 	<section id="radio">
 		<h2>Radio</h2>

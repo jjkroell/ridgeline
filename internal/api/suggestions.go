@@ -173,19 +173,33 @@ func (s *Server) adminSuggestionToGitHub(w http.ResponseWriter, r *http.Request,
 		s.contactErr(w, err)
 		return
 	}
-	if t.Kind != "suggestion" {
+	if t.Kind != "suggestion" && t.Kind != "edit" {
 		writeErr(w, http.StatusBadRequest, "only suggestions go to GitHub")
 		return
 	}
 	if t.GHIssue != 0 {
-		writeErr(w, http.StatusConflict, fmt.Sprintf("already sent as issue #%d", t.GHIssue))
+		writeErr(w, http.StatusConflict, fmt.Sprintf("already sent as #%d", t.GHIssue))
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
-	issue, err := s.gh.CreateIssue(ctx, noMentions(title), noMentions(body)+suggestionFooter(t), []string{s.ghLabel})
+	// An edit becomes a pull request (body = the new wording); a suggestion an issue.
+	var issue github.Issue
+	if t.Kind == "edit" {
+		why := ""
+		if _, posts, err := s.store.ContactThread(id); err == nil && len(posts) > 0 {
+			why = posts[0].Body
+		}
+		issue.Number, issue.URL, err = s.openEditPull(ctx, t, why, title, strings.Join(strings.Fields(body), " "))
+	} else {
+		issue, err = s.gh.CreateIssue(ctx, noMentions(title), noMentions(body)+suggestionFooter(t), []string{s.ghLabel})
+	}
 	if err != nil {
-		s.log.Error("suggestion: opening the GitHub issue", "id", id, "err", err)
+		s.log.Error("suggestion: sending to GitHub", "id", id, "kind", t.Kind, "err", err)
+		if isBadEdit(err) {
+			writeErr(w, http.StatusConflict, err.Error())
+			return
+		}
 		writeErr(w, http.StatusBadGateway, "GitHub refused it: "+err.Error())
 		return
 	}
@@ -199,7 +213,10 @@ func (s *Server) adminSuggestionToGitHub(w http.ResponseWriter, r *http.Request,
 	s.log.Info("suggestion sent to GitHub", "id", id, "issue", issue.Number, "admin", u.ID)
 
 	// Tell the member it's been taken up, and where to follow it.
-	if to, _, err := s.store.ContactRecipientFor(id); err == nil && to.Email != "" && s.mailEnabled() {
+	if to, _, err := s.store.ContactRecipientFor(id); err == nil && to.Email != "" && s.mailEnabled() && t.Kind == "edit" {
+		subject, text, htmlBody := editSentEmail(t.Subject, issue.URL)
+		s.mail.SendAsync("suggestion-sent", to.Email, subject, text, htmlBody)
+	} else if err == nil && to.Email != "" && s.mailEnabled() {
 		subject := "Your Ridgeline suggestion is on GitHub"
 		text := fmt.Sprintf("Thanks for your suggestion, “%s”. The admins have added it to the project's list of changes on GitHub:\n%s\n\n"+
 			"You can follow it there; you don't need a GitHub account to read it. We'll email you when it's done.\n", t.Subject, issue.URL)
@@ -239,7 +256,22 @@ func (s *Server) checkSuggestions(ctx context.Context) {
 	}
 	for _, x := range open {
 		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-		issue, err := s.gh.GetIssue(cctx, x.Issue)
+		var issue github.Issue
+		var err error
+		if x.Kind == "edit" {
+			// A pull request: done when merged, not planned when closed without.
+			var pr github.Pull
+			pr, err = s.gh.GetPull(cctx, x.Issue)
+			issue = github.Issue{Number: pr.Number, URL: pr.URL, State: pr.State}
+			if pr.State == "closed" {
+				issue.StateReason = "not_planned"
+				if pr.Merged {
+					issue.StateReason = "completed"
+				}
+			}
+		} else {
+			issue, err = s.gh.GetIssue(cctx, x.Issue)
+		}
 		cancel()
 		reason := ""
 		switch {
@@ -262,7 +294,15 @@ func (s *Server) checkSuggestions(ctx context.Context) {
 		if note == "" {
 			note = "Closed on GitHub"
 		}
-		if _, err := s.store.CloseSuggestionIssue(x.ID, reason, fmt.Sprintf("%s (issue #%d)", note, x.Issue)); err != nil {
+		what := "issue"
+		if x.Kind == "edit" {
+			what = "pull request"
+			note = map[string]string{"completed": "Merged on GitHub", "not_planned": "Closed on GitHub without merging"}[reason]
+			if note == "" {
+				note = "The GitHub pull request was deleted or moved"
+			}
+		}
+		if _, err := s.store.CloseSuggestionIssue(x.ID, reason, fmt.Sprintf("%s (%s #%d)", note, what, x.Issue)); err != nil {
 			if !errors.Is(err, store.ErrContactNotFound) {
 				s.log.Error("suggestions: recording a closed issue", "id", x.ID, "err", err)
 			}
@@ -271,6 +311,9 @@ func (s *Server) checkSuggestions(ctx context.Context) {
 		s.log.Info("suggestion closed on GitHub", "id", x.ID, "issue", x.Issue, "reason", reason)
 		if reason == "completed" && x.Email != "" && s.mailEnabled() {
 			subject := "Your Ridgeline suggestion is done"
+			if x.Kind == "edit" {
+				subject = "Your suggested edit to Ridgeline is done"
+			}
 			text := fmt.Sprintf("Good news: the change you suggested, “%s”, is done. It's on the site now, or will be with the next update.\n\n%s\n\nThanks for helping make Ridgeline better.\n", x.Title, x.URL)
 			htmlBody := fmt.Sprintf(`<p>Good news: the change you suggested, “%s”, is done. It's on the site now, or will be with the next update.</p><p><a href="%s">%s</a></p><p>Thanks for helping make Ridgeline better.</p>`,
 				html.EscapeString(x.Title), html.EscapeString(x.URL), html.EscapeString(x.URL))

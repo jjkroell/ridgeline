@@ -87,6 +87,7 @@
 							<span class="flex items-baseline gap-2">
 								<span class="text-fg truncate text-sm {t.waiting ? 'font-700' : 'font-600'}">{t.name || 'No name given'}</span>
 								{#if t.kind === 'suggestion'}<span class="bg-violet/15 text-violet shrink-0 rounded-full px-1.5 py-0.5 text-[0.6rem] font-600">Suggestion</span>
+								{:else if t.kind === 'edit'}<span class="bg-violet/15 text-violet shrink-0 rounded-full px-1.5 py-0.5 text-[0.6rem] font-600">Edit</span>
 								{:else if t.userId}<span class="bg-signal/15 text-signal shrink-0 rounded-full px-1.5 py-0.5 text-[0.6rem] font-600">Member</span>{/if}
 							</span>
 							<span class="text-fg-dim block truncate text-xs">{t.subject}</span>

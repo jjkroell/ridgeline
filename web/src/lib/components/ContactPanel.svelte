@@ -37,6 +37,11 @@
 	onMount(load);
 
 	function status(t: ContactThread): { text: string; cls: string } {
+		if (t.ghIssue && t.ghState === 'closed')
+			return t.ghReason === 'completed'
+				? { text: `Done · #${t.ghIssue}`, cls: 'text-signal' }
+				: { text: `Closed · #${t.ghIssue}`, cls: 'text-fg-faint' };
+		if (t.ghIssue && !t.waiting) return { text: `On GitHub · #${t.ghIssue}`, cls: 'text-signal' };
 		if (t.waiting && t.lastInboundAt && t.replies) return { text: `They replied ${ago(t.lastInboundAt)}`, cls: 'text-amber' };
 		if (t.waiting) return { text: 'Not answered yet', cls: 'text-amber' };
 		if (t.replies) return { text: `Answered ${ago(t.repliedAt)}`, cls: 'text-signal' };
@@ -51,14 +56,15 @@
 		<div class="min-w-0 flex-1">
 			<div class="flex flex-wrap items-center gap-2">
 				<CardToggle {card}>
-					<h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">CONTACT MESSAGES</h2>
+					<h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">CONTACT MESSAGES &amp; SUGGESTIONS</h2>
 				</CardToggle>
 				{#if waiting}
 					<span class="bg-amber/15 text-amber rounded-full px-2 py-0.5 text-xs font-600">{waiting} waiting on us</span>
 				{/if}
 			</div>
 			<p data-card-detail class="text-fg-dim mt-1 text-xs">
-				From the <a href="/contact" class="text-signal hover:underline">Contact us</a> page. Only admins see them.
+				From the <a href="/contact" class="text-signal hover:underline">Contact us</a> page. Only admins see them; a
+				suggestion reaches GitHub only when an admin sends it.
 			</p>
 		</div>
 		<button data-card-detail onclick={load} class="text-fg-dim hover:text-fg text-xs">Refresh</button>
@@ -66,7 +72,7 @@
 	{#if error}
 		<p class="text-coral {pad} py-3 text-xs">{error}</p>
 	{:else if loaded && !threads.length}
-		<p class="text-fg-faint {pad} py-3 text-xs">No messages yet.</p>
+		<p class="text-fg-faint {pad} py-3 text-xs">No messages or suggestions yet.</p>
 	{:else}
 		<ul class="divide-line/60 divide-y">
 			{#each shown as t (t.id)}
@@ -80,7 +86,8 @@
 						<span class="min-w-0 flex-1">
 							<span class="flex items-baseline gap-2">
 								<span class="text-fg truncate text-sm {t.waiting ? 'font-700' : 'font-600'}">{t.name || 'No name given'}</span>
-								{#if t.userId}<span class="bg-signal/15 text-signal shrink-0 rounded-full px-1.5 py-0.5 text-[0.6rem] font-600">Member</span>{/if}
+								{#if t.kind === 'suggestion'}<span class="bg-violet/15 text-violet shrink-0 rounded-full px-1.5 py-0.5 text-[0.6rem] font-600">Suggestion</span>
+								{:else if t.userId}<span class="bg-signal/15 text-signal shrink-0 rounded-full px-1.5 py-0.5 text-[0.6rem] font-600">Member</span>{/if}
 							</span>
 							<span class="text-fg-dim block truncate text-xs">{t.subject}</span>
 						</span>

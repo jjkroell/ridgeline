@@ -16,6 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/jjkroell/ridgeline/internal/analytics"
+	"github.com/jjkroell/ridgeline/internal/github"
 	"github.com/jjkroell/ridgeline/internal/meshcore"
 	"github.com/jjkroell/ridgeline/internal/store"
 )
@@ -67,6 +68,9 @@ type Server struct {
 	contactTo string
 	// Emailed replies to the contact inbox; both empty = off (see SetInbound).
 	inboundDomain, inboundSecret string
+	// Suggestions go to GitHub through this (nil = not connected; see suggestions.go).
+	gh      *github.Client
+	ghLabel string
 	// Observer token auth for the JWT broker, and which observers have used it
 	// so far. Inert until SetMQTTAuth supplies an audience.
 	mqttAuth     MQTTAuthConfig
@@ -183,6 +187,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("POST /api/contact", s.contact)
+	mux.HandleFunc("POST /api/suggestions", s.requireUser(s.suggest))
 	mux.HandleFunc("POST /api/contact/inbound/{secret}", s.inboundEmail)
 	mux.HandleFunc("GET /api/stats", s.stats)
 	mux.HandleFunc("GET /api/page-summary", s.pageSummaryAPI)
@@ -314,6 +319,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/contact/{id}/reply", s.requireAdminUser(s.adminContactReply))
 	mux.HandleFunc("POST /api/admin/contact/{id}/status", s.requireAdminUser(s.adminContactStatus))
 	mux.HandleFunc("DELETE /api/admin/contact/{id}", s.requireAdminUser(s.adminContactDelete))
+	mux.HandleFunc("POST /api/admin/contact/{id}/github", s.requireAdminUser(s.adminSuggestionToGitHub))
 	mux.HandleFunc("POST /api/admin/users/delete", s.requireAdminUser(s.adminDeleteUser))
 	mux.HandleFunc("GET /api/admin/detect", s.requireAdminUser(s.adminDetect))
 	mux.HandleFunc("GET /api/admin/blocklist", s.requireAdminUser(s.adminBlocklist))

@@ -57,24 +57,29 @@ func (s *Server) contactToInbox(w http.ResponseWriter, userID int64, name, email
 	}
 	s.log.Info("contact message filed", "id", id, "from", email, "user", userID)
 
-	// A copy for the admins, so a message isn't missed by those not looking at
-	// the console. Answering it by email would skip the others, so it says
-	// where to answer.
-	if to := s.contactCopyTo(); len(to) > 0 && s.mailEnabled() {
-		link := s.contactLink(id)
-		if userID != 0 {
-			who += " (signed-in member)"
-		}
-		subject := fmt.Sprintf("[Ridgeline] New contact message from %s", who)
-		text := fmt.Sprintf("%s wrote:\n\n%s\n\nRead and answer it in the admin console:\n%s\n", who, message, link)
-		htmlBody := fmt.Sprintf(`<p><b>%s</b> wrote:</p><blockquote style="white-space:pre-wrap">%s</blockquote>`+
-			`<p><a href="%s">Read and answer it in the admin console</a>. Replies sent from there are kept with the message.</p>`,
-			html.EscapeString(who), html.EscapeString(message), html.EscapeString(link))
-		for _, addr := range to {
-			s.mail.SendAsync("contact", addr, subject, text, htmlBody)
-		}
+	if userID != 0 {
+		who += " (signed-in member)"
 	}
+	s.tellAdmins("contact", fmt.Sprintf("[Ridgeline] New contact message from %s", who), who+" wrote:", message, id)
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// tellAdmins emails each admin (contactCopyTo) a copy of a new message or
+// suggestion. A copy, so it isn't missed by those not looking at the console;
+// answering it by email would skip the others, so it says where to answer.
+func (s *Server) tellAdmins(kind, subject, lead, message string, id int64) {
+	to := s.contactCopyTo()
+	if len(to) == 0 || !s.mailEnabled() {
+		return
+	}
+	link := s.contactLink(id)
+	text := fmt.Sprintf("%s\n\n%s\n\nRead and answer it in the admin console:\n%s\n", lead, message, link)
+	htmlBody := fmt.Sprintf(`<p><b>%s</b></p><blockquote style="white-space:pre-wrap">%s</blockquote>`+
+		`<p><a href="%s">Read and answer it in the admin console</a>. Replies sent from there are kept with the message.</p>`,
+		html.EscapeString(lead), html.EscapeString(message), html.EscapeString(link))
+	for _, addr := range to {
+		s.mail.SendAsync(kind, addr, subject, text, htmlBody)
+	}
 }
 
 // contactCopyTo is who gets a new Contact us message by email: on the live
@@ -150,7 +155,7 @@ func (s *Server) adminContactList(w http.ResponseWriter, _ *http.Request, _ stor
 			waiting++
 		}
 	}
-	writeJSON(w, map[string]any{"threads": list, "waiting": waiting, "canEmail": s.mailEnabled(), "repliesReturn": s.inboundOn()})
+	writeJSON(w, map[string]any{"threads": list, "waiting": waiting, "canEmail": s.mailEnabled(), "repliesReturn": s.inboundOn(), "github": s.ghRepo()})
 }
 
 // GET /api/admin/contact/{id}
@@ -164,7 +169,7 @@ func (s *Server) adminContactGet(w http.ResponseWriter, r *http.Request, _ store
 		s.contactErr(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"thread": c, "posts": posts, "canEmail": s.mailEnabled(), "repliesReturn": s.inboundOn()})
+	writeJSON(w, map[string]any{"thread": c, "posts": posts, "canEmail": s.mailEnabled(), "repliesReturn": s.inboundOn(), "github": s.ghRepo()})
 }
 
 // POST /api/admin/contact/{id}/notes: a note for the other admins.

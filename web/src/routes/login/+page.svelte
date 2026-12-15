@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { nextPath } from '$lib/next-path';
 	import { auth } from '$lib/auth.svelte';
 	import { authApi, AuthError } from '$lib/api';
 	import PageHeader from '$lib/components/PageHeader.svelte';
@@ -22,7 +24,7 @@
 
 	// Already signed in → send them to their account.
 	$effect(() => {
-		if (auth.ready && auth.loggedIn) goto('/account');
+		if (auth.ready && auth.loggedIn) goto(nextPath(page.url, '/account'));
 	});
 
 	async function submit(e: SubmitEvent) {
@@ -42,10 +44,10 @@
 					sentTo = r.email ?? email.trim();
 					return;
 				}
-				goto('/account'); // owner / email-disabled: logged straight in
+				goto(nextPath(page.url, '/account')); // owner / email-disabled: logged straight in
 			} else {
 				await auth.login(email.trim(), password);
-				goto('/account');
+				goto(nextPath(page.url, '/account'));
 			}
 		} catch (err) {
 			if (err instanceof AuthError && err.unverified) {

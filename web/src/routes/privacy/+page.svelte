@@ -122,6 +122,13 @@
 			you. Only Ridgeline’s admins see them, and your email address is used only to reply to you. If you are signed
 			in, the message is linked to your account. Ask us to delete the conversation at any time.
 		</p>
+		<p>
+			A suggestion sent with “Suggest a change” is kept the same way. If an admin takes it up, its title,
+			description and the page it’s about are published as an issue on Ridgeline’s public GitHub project,
+			with your display name only if you ticked “Credit me by name”. Your email address is never published;
+			we use it to tell you the issue’s link and when it’s done. Deleting it here doesn’t remove a published
+			issue; ask us and we will.
+		</p>
 	</section>
 
 	<section class="text-fg-dim mt-10 space-y-4">

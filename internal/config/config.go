@@ -105,6 +105,9 @@ type Config struct {
 	// Email configures outbound transactional mail (verification + notifications).
 	// When Host is empty, email is disabled and those features degrade gracefully.
 	Email Email `json:"email"`
+	// GitHub is where admins send member suggestions (Contact us → Suggest a
+	// change) as issues. Empty token = suggestions stay in the admin inbox.
+	GitHub GitHub `json:"github"`
 	// Environment names this instance's role, surfaced on /api/health. Set it to
 	// "dev" (or "staging") on a non-production box to make the UI show a prominent
 	// "not the live site" banner. Empty (the default) means a normal instance with
@@ -371,4 +374,15 @@ func isCommitSHA(v string) bool {
 		}
 	}
 	return true
+}
+
+// GitHub connects suggestions to a repository's issues. Token: a fine-grained
+// personal access token for Repo only, with Issues read and write. Keep it out
+// of git like the email password.
+type GitHub struct {
+	Token string `json:"token"`
+	Repo  string `json:"repo"`  // owner/name, e.g. jjkroell/ridgeline
+	Label string `json:"label"` // put on each issue; default "suggestion"
+	// APIBase overrides https://api.github.com (tests only).
+	APIBase string `json:"apiBase"`
 }

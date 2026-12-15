@@ -56,7 +56,7 @@
 			<svg viewBox="0 0 24 24" class="text-fg-faint ml-auto h-3.5 w-3.5 transition-transform {open ? '' : 'rotate-180'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
 		</button>
 		{#if open}
-			<div class="p-2">
+			<div class="max-h-[calc(100vh-330px)] overflow-y-auto p-2">
 				<div class="label mb-1.5">Node types</div>
 				<div class="flex flex-col items-stretch gap-1">
 					{#each ROLES as [key, label] (key)}

@@ -322,6 +322,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/contact/{id}/notes", s.requireAdminUser(s.adminContactNote))
 	mux.HandleFunc("POST /api/admin/contact/{id}/reply", s.requireAdminUser(s.adminContactReply))
 	mux.HandleFunc("POST /api/admin/contact/{id}/status", s.requireAdminUser(s.adminContactStatus))
+	mux.HandleFunc("POST /api/admin/contact/{id}/close", s.requireAdminUser(s.adminContactClose))
 	mux.HandleFunc("DELETE /api/admin/contact/{id}", s.requireAdminUser(s.adminContactDelete))
 	mux.HandleFunc("POST /api/admin/contact/{id}/github", s.requireAdminUser(s.adminSuggestionToGitHub))
 	mux.HandleFunc("POST /api/admin/users/delete", s.requireAdminUser(s.adminDeleteUser))

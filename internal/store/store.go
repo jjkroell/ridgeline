@@ -645,6 +645,8 @@ func Open(path string) (*Store, error) {
 	// Suggested text edits (kind 'edit'): the paragraph's markup before and after.
 	db.Exec(`ALTER TABLE contact_threads ADD COLUMN edit_old TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`ALTER TABLE contact_threads ADD COLUMN edit_new TEXT NOT NULL DEFAULT ''`)
+	// Closed by an admin ('' = open): set aside at the bottom of the inbox.
+	db.Exec(`ALTER TABLE contact_threads ADD COLUMN closed_at TEXT NOT NULL DEFAULT ''`)
 	// Email verification: new accounts must confirm their address before logging
 	// in. Accounts that predate this feature are grandfathered as verified on the
 	// one-time column add, so nobody is locked out.

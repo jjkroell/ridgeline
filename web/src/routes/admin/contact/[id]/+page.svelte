@@ -144,6 +144,18 @@
 			err = e instanceof Error ? e.message : String(e);
 		}
 	}
+	let closing = $state(false);
+	async function setClosed(closed: boolean) {
+		closing = true;
+		try {
+			await adminContact.setClosed(auth.csrf, id, closed);
+			await load();
+		} catch (e) {
+			err = e instanceof Error ? e.message : String(e);
+		} finally {
+			closing = false;
+		}
+	}
 	async function remove() {
 		const ok = await confirmer.ask({
 			title: 'Delete this conversation?',
@@ -165,14 +177,18 @@
 		note: 'Note · admins only, not sent',
 		reply: '✉ Emailed to them',
 		inbound: '✉ Their email reply',
-		github: 'GitHub'
+		github: 'GitHub',
+		closed: 'Closed',
+		reopened: 'Reopened'
 	};
 	const kindStyle: Record<ContactPost['kind'], string> = {
 		message: 'border-amber/40 bg-amber/5',
 		note: 'border-line/60',
 		reply: 'border-signal/40 bg-signal/5',
 		inbound: 'border-amber/40 bg-amber/5',
-		github: 'border-violet/40 bg-violet/5'
+		github: 'border-violet/40 bg-violet/5',
+		closed: '',
+		reopened: ''
 	};
 </script>
 
@@ -204,8 +220,10 @@
 			<!-- No address or mailto link: answers go out through "Reply via email"
 			     so they're kept here for the other admins. -->
 			<span class="text-fg-faint text-xs" title={fullDate(t.createdAt)}>sent {ago(t.createdAt)}</span>
-			<span class="ml-auto text-xs font-600 {t.waiting ? 'text-amber' : 'text-signal'}">
-				{t.waiting
+			<span class="ml-auto text-xs font-600 {t.closedAt ? 'text-fg-faint' : t.waiting ? 'text-amber' : 'text-signal'}" title={t.closedAt ? fullDate(t.closedAt) : undefined}>
+				{t.closedAt
+					? `Closed ${ago(t.closedAt)}`
+					: t.waiting
 					? t.lastInboundAt && t.replies
 						? `They replied ${ago(t.lastInboundAt)} · waiting on us`
 						: 'Not answered yet'
@@ -272,6 +290,16 @@
 
 		<ol class="space-y-3">
 			{#each posts as p (p.id)}
+				{#if p.kind === 'closed' || p.kind === 'reopened'}
+					<!-- A status change: one quiet line, not a card. -->
+					<li class="text-fg-faint flex items-center gap-2 px-1 text-xs">
+						<span class="bg-line/70 h-px flex-1"></span>
+						<span><span class="font-600 {p.kind === 'closed' ? 'text-fg-dim' : 'text-amber'}">{kindLabel[p.kind]}</span> by {p.author || (p.kind === 'reopened' ? 'their email' : 'an admin')}
+							· <span title={fullDate(p.createdAt)}>{ago(p.createdAt)}</span></span
+						>
+						<span class="bg-line/70 h-px flex-1"></span>
+					</li>
+				{:else}
 				<li class="rounded-[var(--radius)] border px-4 py-3 {kindStyle[p.kind]}">
 					<div class="mb-1.5 flex flex-wrap items-baseline gap-x-3 text-xs">
 						<span class="font-600 {p.kind === 'reply' ? 'text-signal' : p.kind === 'note' ? 'text-fg-dim' : p.kind === 'github' ? 'text-violet' : 'text-amber'}"
@@ -284,6 +312,7 @@
 					</div>
 					<p class="text-fg text-sm leading-relaxed break-words whitespace-pre-wrap">{p.body}</p>
 				</li>
+				{/if}
 			{/each}
 		</ol>
 
@@ -303,8 +332,22 @@
 					class="bg-signal/15 text-signal border-signal/40 hover:bg-signal/25 rounded-[var(--radius)] border px-3 py-1.5 text-sm font-600 disabled:opacity-40"
 					>{noting ? 'Adding…' : 'Add note'}</button
 				>
-				<span class="text-fg-faint ml-auto flex flex-wrap gap-4 text-xs">
-					{#if t.waiting}
+				<span class="text-fg-faint ml-auto flex flex-wrap items-center gap-4 text-xs">
+					{#if t.closedAt}
+						<button type="button" disabled={closing} onclick={() => setClosed(false)} class="text-signal hover:text-fg font-600">Reopen</button>
+					{:else}
+						<button
+							type="button"
+							disabled={closing}
+							onclick={() => setClosed(true)}
+							class="border-line text-fg-dim hover:text-fg hover:border-fg-faint rounded-[var(--radius)] border px-2.5 py-1 font-600"
+							title="Finished: set it aside at the bottom of the inbox. It reopens if they email back."
+							>Close conversation</button
+						>
+					{/if}
+					{#if t.closedAt}
+						<!-- closed: Reopen above is the way back -->
+					{:else if t.waiting}
 						<button type="button" onclick={() => setWaiting(false)} class="hover:text-fg" title="Nothing more to do: answered another way, or spam"
 							>Mark handled</button
 						>

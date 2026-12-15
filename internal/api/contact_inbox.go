@@ -270,6 +270,32 @@ func (s *Server) adminContactStatus(w http.ResponseWriter, r *http.Request, u st
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
+// POST /api/admin/contact/{id}/close {"closed": bool}: close or reopen.
+func (s *Server) adminContactClose(w http.ResponseWriter, r *http.Request, u store.User) {
+	id, ok := contactID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Closed bool `json:"closed"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad request body")
+		return
+	}
+	p, err := s.store.SetContactClosed(id, u.ID, req.Closed)
+	if errors.Is(err, store.ErrContactUnchanged) {
+		writeErr(w, http.StatusConflict, map[bool]string{true: "already closed", false: "already open"}[req.Closed])
+		return
+	}
+	if err != nil {
+		s.contactErr(w, err)
+		return
+	}
+	s.log.Info("contact conversation closed", "id", id, "closed", req.Closed, "admin", u.ID)
+	writeJSON(w, map[string]any{"post": p})
+}
+
 // DELETE /api/admin/contact/{id}
 func (s *Server) adminContactDelete(w http.ResponseWriter, r *http.Request, u store.User) {
 	id, ok := contactID(w, r)

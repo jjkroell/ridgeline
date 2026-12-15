@@ -16,6 +16,7 @@
 	import { ago } from '$lib/format';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import Tooltip from '$lib/components/Tooltip.svelte';
+	import Modal from '$lib/components/Modal.svelte';
 	import Linkify from '$lib/components/Linkify.svelte';
 
 	// How far back the reader pulls history (server caps channel history at 24h).
@@ -186,6 +187,8 @@
 	);
 	function addDiscovered(name: string) {
 		const err = channels.addHashtag(name);
+		// The window stays open so several can be added in a row; each added
+		// channel drops out of the list.
 		if (!err) selectChannel(channels.list[channels.list.length - 1].id);
 	}
 	// Refresh the discovered list each time the Add panel opens, so a channel
@@ -313,15 +316,25 @@
 			<div class="border-line/70 flex items-center justify-between border-b px-4 py-3">
 				<div class="label">Your channels</div>
 				<button
-					onclick={() => (adding = !adding)}
+					onclick={() => (adding = true)}
 					class="text-fg-dim hover:border-signal/50 hover:text-signal border-line rounded-[var(--radius)] border px-2 py-1 text-xs transition-colors"
 				>
-					{adding ? 'Close' : '+ Add'}
+					+ Add
 				</button>
 			</div>
 
 			{#if adding}
-				<div class="border-line/70 space-y-4 border-b px-4 py-4">
+				<Modal onclose={() => (adding = false)}>
+				<div class="border-line/70 flex items-center gap-3 border-b px-5 py-4">
+					<h2 class="font-display text-fg flex-1 text-lg font-700">Add a channel</h2>
+					<button
+						onclick={() => (adding = false)}
+						aria-label="Close"
+						class="text-fg-dim hover:text-fg grid h-8 w-8 place-items-center rounded-full transition-colors"
+						><svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button
+					>
+				</div>
+				<div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
 					<div data-seg class="bg-panel border-line flex overflow-hidden rounded-[var(--radius)] border text-xs" role="tablist" aria-label="Channel type">
 						{#each addKinds as k (k.id)}
 							<button
@@ -389,6 +402,7 @@
 						</form>
 					{/if}
 				</div>
+				</Modal>
 			{/if}
 
 			<div class="min-h-0 flex-1 overflow-y-auto py-2">

@@ -1411,18 +1411,32 @@ export interface ContactThread {
   /** Needs an answer from us: new, or they emailed back since our reply. */
   waiting: boolean;
   posts: number;
+  /** contact = the Contact us form; suggestion = Suggest a change (subject = its title). */
+  kind: "contact" | "suggestion";
+  /** Suggestions: the page it's about, if they said. */
+  page?: string;
+  /** Suggestions: they agreed to be named on GitHub. */
+  credit?: boolean;
+  /** Suggestions: the GitHub issue an admin sent it to. */
+  ghIssue?: number;
+  ghUrl?: string;
+  /** open or closed, as last checked (hourly). */
+  ghState?: string;
+  /** Why it closed: completed, not_planned, duplicate, deleted. */
+  ghReason?: string;
 }
 /** message = theirs from the form, note = admins only, reply = we emailed it,
- *  inbound = their emailed answer. */
+ *  inbound = their emailed answer, github = sent to / closed on GitHub. */
 export interface ContactPost {
   id: number;
-  kind: "message" | "note" | "reply" | "inbound";
+  kind: "message" | "note" | "reply" | "inbound" | "github";
   userId?: number;
   author?: string;
   body: string;
   createdAt: string;
 }
-type ContactFlags = { canEmail: boolean; repliesReturn: boolean };
+/** github: the connected repository ("owner/name"), "" when not connected. */
+type ContactFlags = { canEmail: boolean; repliesReturn: boolean; github: string };
 
 export const adminContact = {
   list: () => get<{ threads: ContactThread[]; waiting: number } & ContactFlags>("/api/admin/contact"),
@@ -1434,6 +1448,15 @@ export const adminContact = {
   setWaiting: (csrf: string, id: number, waiting: boolean) =>
     mutate<{ ok: boolean }>(`/api/admin/contact/${id}/status`, "POST", csrf, { waiting }),
   remove: (csrf: string, id: number) => mutate<{ ok: boolean }>(`/api/admin/contact/${id}`, "DELETE", csrf),
+  /** Open the GitHub issue for a suggestion (title/body as the admin tidied them). */
+  toGitHub: (csrf: string, id: number, title: string, body: string) =>
+    mutate<{ post: ContactPost; issue: number; url: string }>(`/api/admin/contact/${id}/github`, "POST", csrf, { title, body }),
+};
+
+/** Members: suggest a change to the site (Contact us → Suggest a change). */
+export const suggestions = {
+  send: (csrf: string, s: { title: string; body: string; page: string; credit: boolean }) =>
+    mutate<{ ok: boolean }>("/api/suggestions", "POST", csrf, s),
 };
 
 /** Admin: the emergency-channel (#sos) integration for everyone — its

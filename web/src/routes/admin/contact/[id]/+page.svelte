@@ -8,6 +8,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import Seo from '$lib/components/Seo.svelte';
 	import ContactReplyPanel from '$lib/components/ContactReplyPanel.svelte';
+	import Modal from '$lib/components/Modal.svelte';
 	import { adminContact, type ContactPost, type ContactThread } from '$lib/api';
 	import { ago } from '$lib/format';
 	import { auth } from '$lib/auth.svelte';
@@ -22,6 +23,7 @@
 	let posts = $state<ContactPost[]>([]);
 	let canEmail = $state(false);
 	let repliesReturn = $state(false);
+	let githubRepo = $state('');
 	let err = $state('');
 
 	async function load() {
@@ -31,6 +33,7 @@
 			posts = r.posts;
 			canEmail = r.canEmail;
 			repliesReturn = r.repliesReturn;
+			githubRepo = r.github ?? '';
 			err = '';
 		} catch (e) {
 			err = e instanceof Error && e.message.endsWith('404') ? 'not found' : e instanceof Error ? e.message : String(e);
@@ -91,6 +94,40 @@
 		}
 	}
 
+	// Send a suggestion to GitHub: the admin can tidy the title and description
+	// first; the server adds the footer (page, who) shown under them.
+	let ghOpen = $state(false);
+	let ghTitle = $state('');
+	let ghBody = $state('');
+	let ghBusy = $state(false);
+	let ghErr = $state('');
+	function openGitHub() {
+		ghTitle = thread?.subject ?? '';
+		ghBody = original;
+		ghErr = '';
+		ghOpen = true;
+	}
+	async function sendGitHub(e: Event) {
+		e.preventDefault();
+		ghBusy = true;
+		ghErr = '';
+		try {
+			await adminContact.toGitHub(auth.csrf, id, ghTitle, ghBody);
+			ghOpen = false;
+			await load();
+		} catch (e) {
+			ghErr = e instanceof Error ? e.message : String(e);
+		} finally {
+			ghBusy = false;
+		}
+	}
+	const ghStatus = (t: ContactThread) =>
+		t.ghState === 'closed'
+			? ({ completed: 'closed as done', not_planned: 'closed as not planned', duplicate: 'closed as a duplicate', deleted: 'deleted or moved on GitHub' } as Record<string, string>)[
+					t.ghReason ?? ''
+				] ?? 'closed'
+			: 'open';
+
 	async function setWaiting(waiting: boolean) {
 		try {
 			await adminContact.setWaiting(auth.csrf, id, waiting);
@@ -119,19 +156,21 @@
 		message: 'Their message',
 		note: 'Note · admins only, not sent',
 		reply: '✉ Emailed to them',
-		inbound: '✉ Their email reply'
+		inbound: '✉ Their email reply',
+		github: 'GitHub'
 	};
 	const kindStyle: Record<ContactPost['kind'], string> = {
 		message: 'border-amber/40 bg-amber/5',
 		note: 'border-line/60',
 		reply: 'border-signal/40 bg-signal/5',
-		inbound: 'border-amber/40 bg-amber/5'
+		inbound: 'border-amber/40 bg-amber/5',
+		github: 'border-violet/40 bg-violet/5'
 	};
 </script>
 
 <Seo title="Contact message — Admin" description="A Contact us message (admins only)." path={`/admin/contact/${id}`} />
 
-<PageHeader eyebrow="Admin · Contact messages" title={thread?.subject || (err ? 'Message not found' : '…')}>
+<PageHeader eyebrow={thread?.kind === 'suggestion' ? 'Admin · Suggestion' : 'Admin · Contact messages'} title={thread?.subject || (err ? 'Message not found' : '…')}>
 	<a href="/admin" class="label hover:text-signal transition-colors">← Admin</a>
 </PageHeader>
 
@@ -178,14 +217,46 @@
 			{/if}
 		</div>
 
+		{#if t.kind === 'suggestion'}
+			<div class="border-violet/40 bg-violet/5 mb-5 rounded-[var(--radius)] border px-4 py-3 text-sm">
+				<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+					<span class="bg-violet/15 text-violet rounded-full px-2 py-0.5 text-[0.65rem] font-600">Suggestion</span>
+					<span class="text-fg-dim text-xs">Page: <span class="text-fg">{t.page || 'not given'}</span></span>
+					<span class="text-fg-dim text-xs">{t.credit ? `Credit as ${t.name || 'their display name'}` : 'Not to be named on GitHub'}</span>
+					<span class="ml-auto">
+						{#if t.ghIssue}
+							<a href={t.ghUrl} target="_blank" rel="noopener" class="text-violet text-xs font-600 hover:underline"
+								>Issue #{t.ghIssue} · {ghStatus(t)} ↗</a
+							>
+						{:else if githubRepo}
+							<button onclick={openGitHub} class="bg-violet text-ink rounded-[var(--radius)] px-3 py-1 text-xs font-700"
+								>Send to GitHub</button
+							>
+						{:else}
+							<span class="text-fg-faint text-xs" title="Add a GitHub token and repository to the server settings">GitHub isn’t connected on this server</span>
+						{/if}
+					</span>
+				</div>
+				{#if t.ghIssue}
+					<p class="text-fg-faint mt-2 text-xs">
+						Checked hourly. When it’s closed as done, {t.name || 'the member'} gets an email saying it shipped.
+					</p>
+				{/if}
+			</div>
+		{/if}
+
 		{#if err}<p class="text-coral mb-3 text-sm">{err}</p>{/if}
 
 		<ol class="space-y-3">
 			{#each posts as p (p.id)}
 				<li class="rounded-[var(--radius)] border px-4 py-3 {kindStyle[p.kind]}">
 					<div class="mb-1.5 flex flex-wrap items-baseline gap-x-3 text-xs">
-						<span class="font-600 {p.kind === 'reply' ? 'text-signal' : p.kind === 'note' ? 'text-fg-dim' : 'text-amber'}">{kindLabel[p.kind]}</span>
-						<span class="text-fg-dim">{p.kind === 'note' || p.kind === 'reply' ? p.author || 'an admin' : t.name || 'the sender'}</span>
+						<span class="font-600 {p.kind === 'reply' ? 'text-signal' : p.kind === 'note' ? 'text-fg-dim' : p.kind === 'github' ? 'text-violet' : 'text-amber'}"
+							>{kindLabel[p.kind]}</span
+						>
+						<span class="text-fg-dim"
+							>{p.kind === 'github' ? p.author || 'checked automatically' : p.kind === 'note' || p.kind === 'reply' ? p.author || 'an admin' : t.name || 'the sender'}</span
+						>
 						<span class="text-fg-faint ml-auto" title={fullDate(p.createdAt)}>{ago(p.createdAt)}</span>
 					</div>
 					<p class="text-fg text-sm leading-relaxed break-words whitespace-pre-wrap">{p.body}</p>
@@ -232,5 +303,45 @@
 			error={sendErr}
 			onsend={sendReply}
 		/>
+
+		{#if ghOpen}
+			<Modal onclose={() => (ghOpen = false)} size="2xl">
+				<form onsubmit={sendGitHub} class="flex min-h-0 flex-col">
+					<div class="border-line/70 flex items-center gap-3 border-b px-6 py-4">
+						<h2 class="font-display text-fg flex-1 text-lg font-700">Send to GitHub</h2>
+						<span class="text-fg-faint font-mono text-xs">{githubRepo}</span>
+					</div>
+					<div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+						<p class="text-fg-dim text-sm leading-relaxed">
+							This opens a public issue with the “suggestion” label. Tidy the wording if you like: fix
+							typos, remove anything personal. {t.name || 'The member'} is emailed the link.
+						</p>
+						<label class="block">
+							<span class="label normal-case text-fg-dim mb-1.5 block">Title</span>
+							<input bind:value={ghTitle} maxlength="200" class="bg-ink-2 text-fg focus:border-signal border-line w-full rounded-[var(--radius)] border px-3 py-2 text-sm outline-none" />
+						</label>
+						<label class="block">
+							<span class="label normal-case text-fg-dim mb-1.5 block">Description</span>
+							<textarea bind:value={ghBody} rows="9" maxlength="10000" class="bg-ink-2 text-fg focus:border-signal border-line w-full resize-y rounded-[var(--radius)] border px-3 py-2 font-mono text-sm outline-none"></textarea>
+						</label>
+						<div class="border-line/60 text-fg-faint rounded-[var(--radius)] border border-dashed px-3 py-2 text-xs leading-relaxed">
+							Added at the end:<br />
+							{#if t.page}<b>Page:</b> {t.page}<br />{/if}
+							<i>Suggested by {t.credit && t.name ? t.name : 'a Ridgeline member'} through Ridgeline’s Contact us page, and sent here by an admin.</i>
+							<br />@names are not linked, so nobody on GitHub is pinged.
+						</div>
+						{#if ghErr}<p class="text-coral text-sm">{ghErr}</p>{/if}
+					</div>
+					<div class="border-line/70 flex justify-end gap-3 border-t px-6 py-4">
+						<button type="button" onclick={() => (ghOpen = false)} class="text-fg-dim hover:text-fg px-3 py-2 text-sm">Cancel</button>
+						<button
+							disabled={ghBusy || !ghTitle.trim() || !ghBody.trim()}
+							class="bg-violet text-ink rounded-[var(--radius)] px-4 py-2 text-sm font-700 disabled:opacity-40"
+							>{ghBusy ? 'Opening…' : 'Open the issue'}</button
+						>
+					</div>
+				</form>
+			</Modal>
+		{/if}
 	{/if}
 </div>

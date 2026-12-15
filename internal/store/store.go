@@ -632,6 +632,16 @@ func Open(path string) (*Store, error) {
 	db.Exec(`ALTER TABLE users ADD COLUMN sos_monitor_channel TEXT NOT NULL DEFAULT 'sos'`)
 	db.Exec(`UPDATE users SET sos_monitor = 0, sos_monitor_name = '', sos_monitor_channel = 'sos' WHERE sos_monitor_channel = 'mayday'`)
 	db.Exec(`ALTER TABLE survey_responses ADD COLUMN ip_hash TEXT NOT NULL DEFAULT ''`)
+	// Suggestions (Contact us → Suggest a change) are conversations too, with a
+	// title (subject), the page they're about, and the GitHub issue an admin
+	// sent them to (api/suggestions.go).
+	db.Exec(`ALTER TABLE contact_threads ADD COLUMN kind TEXT NOT NULL DEFAULT 'contact'`)
+	db.Exec(`ALTER TABLE contact_threads ADD COLUMN page TEXT NOT NULL DEFAULT ''`)
+	db.Exec(`ALTER TABLE contact_threads ADD COLUMN credit INTEGER NOT NULL DEFAULT 0`)
+	db.Exec(`ALTER TABLE contact_threads ADD COLUMN gh_issue INTEGER NOT NULL DEFAULT 0`)
+	db.Exec(`ALTER TABLE contact_threads ADD COLUMN gh_url TEXT NOT NULL DEFAULT ''`)
+	db.Exec(`ALTER TABLE contact_threads ADD COLUMN gh_state TEXT NOT NULL DEFAULT ''`)
+	db.Exec(`ALTER TABLE contact_threads ADD COLUMN gh_reason TEXT NOT NULL DEFAULT ''`)
 	// Email verification: new accounts must confirm their address before logging
 	// in. Accounts that predate this feature are grandfathered as verified on the
 	// one-time column add, so nobody is locked out.

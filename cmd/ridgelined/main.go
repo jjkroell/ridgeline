@@ -22,6 +22,7 @@ import (
 	"github.com/jjkroell/ridgeline/internal/api"
 	"github.com/jjkroell/ridgeline/internal/config"
 	"github.com/jjkroell/ridgeline/internal/firmware"
+	"github.com/jjkroell/ridgeline/internal/github"
 	"github.com/jjkroell/ridgeline/internal/ingest"
 	"github.com/jjkroell/ridgeline/internal/mail"
 	"github.com/jjkroell/ridgeline/internal/store"
@@ -216,6 +217,8 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	if err := apiServer.SetInbound(cfg.Email.InboundDomain, cfg.Email.InboundSecret); err != nil {
 		log.Error("email replies to the contact inbox are off", "err", err)
 	}
+	// Member suggestions → GitHub issues, once an admin approves each one.
+	apiServer.SetGitHub(github.New(cfg.GitHub.Token, cfg.GitHub.Repo, cfg.GitHub.APIBase), cfg.GitHub.Label)
 
 	// Per-node analytics snapshot, recomputed periodically over a rolling window.
 	engine := analytics.New(6)
@@ -331,6 +334,7 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	apiServer.SetActivityIndex(activity)
 	go runActivityIndex(ctx, st, activity, log)
 	go loadSOSAlert(ctx, st, log)
+	go apiServer.WatchSuggestions(ctx)
 	if cfg.ObservationRetentionDays > 0 {
 		go runObservationRetention(ctx, st, cfg.ObservationRetentionDays, log)
 	}

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { nextPath } from '$lib/next-path';
 	import { auth } from '$lib/auth.svelte';
 	import { authApi } from '$lib/api';
 
@@ -12,7 +14,7 @@
 	let resetSent = $state(false);
 
 	$effect(() => {
-		if (auth.ready && auth.loggedIn) goto('/m/account');
+		if (auth.ready && auth.loggedIn) goto(nextPath(page.url, '/m/account'));
 	});
 
 	function swap(to: 'login' | 'register' | 'forgot') {
@@ -32,7 +34,7 @@
 			}
 			if (mode === 'register') await auth.register(email.trim(), password, displayName.trim());
 			else await auth.login(email.trim(), password);
-			goto('/m/account');
+			goto(nextPath(page.url, '/m/account'));
 		} catch (err) {
 			error = String((err as Error).message ?? err);
 		} finally {

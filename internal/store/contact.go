@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/base32"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -43,12 +44,21 @@ type ContactThread struct {
 	LastInboundAt string `json:"lastInboundAt,omitempty"`
 	Waiting       bool   `json:"waiting"`
 	Posts         int    `json:"posts"`
+	// Kind is "contact" (the Contact us form) or "suggestion" (Suggest a
+	// change: Subject is its title). The rest is for suggestions only.
+	Kind     string `json:"kind"`
+	Page     string `json:"page,omitempty"`     // the page it's about, if they said
+	Credit   bool   `json:"credit,omitempty"`   // they agreed to be named on GitHub
+	GHIssue  int    `json:"ghIssue,omitempty"`  // the GitHub issue an admin sent it to
+	GHURL    string `json:"ghUrl,omitempty"`    // …and its page
+	GHState  string `json:"ghState,omitempty"`  // open or closed, as last checked
+	GHReason string `json:"ghReason,omitempty"` // why it closed: completed, not_planned…
 }
 
 // ContactPost is one entry in a conversation.
 type ContactPost struct {
 	ID        int64  `json:"id"`
-	Kind      string `json:"kind"` // message, note, reply, inbound
+	Kind      string `json:"kind"` // message, note, reply, inbound, github
 	UserID    int64  `json:"userId,omitempty"`
 	Author    string `json:"author,omitempty"` // the admin, for notes and replies
 	Body      string `json:"body"`
@@ -66,16 +76,19 @@ func contactNow() string { return time.Now().UTC().Format(time.RFC3339) }
 
 const contactThreadCols = `t.id, t.user_id, COALESCE(u.display_name, ''), t.name, t.subject, t.created_at, t.last_at,
 	COALESCE(t.replied_at, ''), t.replies, COALESCE(t.last_inbound_at, ''), t.waiting,
-	(SELECT COUNT(*) FROM contact_posts p WHERE p.thread_id = t.id)`
+	(SELECT COUNT(*) FROM contact_posts p WHERE p.thread_id = t.id),
+	t.kind, t.page, t.credit, t.gh_issue, t.gh_url, t.gh_state, t.gh_reason`
 
 const contactThreadFrom = ` FROM contact_threads t LEFT JOIN users u ON u.id = t.user_id AND t.user_id != 0`
 
 func scanContactThread(sc interface{ Scan(...any) error }) (ContactThread, error) {
 	var c ContactThread
-	var waiting int
+	var waiting, credit int
 	err := sc.Scan(&c.ID, &c.UserID, &c.UserName, &c.Name, &c.Subject, &c.CreatedAt, &c.LastAt,
-		&c.RepliedAt, &c.Replies, &c.LastInboundAt, &waiting, &c.Posts)
+		&c.RepliedAt, &c.Replies, &c.LastInboundAt, &waiting, &c.Posts,
+		&c.Kind, &c.Page, &credit, &c.GHIssue, &c.GHURL, &c.GHState, &c.GHReason)
 	c.Waiting = waiting != 0
+	c.Credit = credit != 0
 	return c, err
 }
 
@@ -167,13 +180,19 @@ func (s *Store) ContactRecipientFor(id int64) (ContactRecipient, string, error) 
 
 // addContactPost appends to a conversation and applies change to its row.
 func (s *Store) addContactPost(id int64, kind string, userID int64, body, change string, args ...any) (ContactPost, error) {
+	return s.addContactPostWhere(id, kind, userID, body, change, "", args...)
+}
+
+// addContactPostWhere is addContactPost, only if the row also matches where
+// (otherwise ErrContactNotFound).
+func (s *Store) addContactPostWhere(id int64, kind string, userID int64, body, change, where string, args ...any) (ContactPost, error) {
 	now := contactNow()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return ContactPost{}, err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`UPDATE contact_threads SET last_at = ?`+change+` WHERE id = ?`, append(append([]any{now}, args...), id)...)
+	res, err := tx.Exec(`UPDATE contact_threads SET last_at = ?`+change+` WHERE id = ?`+where, append(append([]any{now}, args...), id)...)
 	if err != nil {
 		return ContactPost{}, err
 	}
@@ -319,4 +338,80 @@ func (s *Store) RecordContactInbound(id int64, messageID, body string) (ContactP
 		return ContactPost{}, err
 	}
 	return ContactPost{ID: pid, Kind: "inbound", Body: body, CreatedAt: now}, nil
+}
+
+// --- Suggestions (Contact us → Suggest a change) ---
+
+// CreateSuggestion files a member's suggestion as a new conversation: the
+// title is its subject, the description its first message.
+func (s *Store) CreateSuggestion(userID int64, name, email, title, page, body string, credit bool) (int64, error) {
+	now := contactNow()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`INSERT INTO contact_threads (user_id, name, email, subject, created_at, last_at, kind, page, credit)
+		VALUES (?,?,?,?,?,?,'suggestion',?,?)`, userID, name, email, title, now, now, page, credit)
+	if err != nil {
+		return 0, err
+	}
+	id, _ := res.LastInsertId()
+	if _, err := tx.Exec(`INSERT INTO contact_posts (thread_id, kind, user_id, body, created_at) VALUES (?, 'message', ?, ?, ?)`,
+		id, userID, body, now); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+// SuggestionsSince counts a member's suggestions since a time (RFC 3339).
+func (s *Store) SuggestionsSince(userID int64, since string) (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM contact_threads WHERE kind = 'suggestion' AND user_id = ? AND created_at >= ?`,
+		userID, since).Scan(&n)
+	return n, err
+}
+
+// SetSuggestionIssue records the GitHub issue a suggestion was sent to, with
+// a line in the conversation saying who sent it. Refuses (ErrContactNotFound)
+// if it isn't a suggestion or was already sent.
+func (s *Store) SetSuggestionIssue(id, adminID int64, issue int, url string) (ContactPost, error) {
+	return s.addContactPostWhere(id, "github", adminID, fmt.Sprintf("Sent to GitHub as issue #%d", issue),
+		`, gh_issue = ?, gh_url = ?, gh_state = 'open', waiting = 0`, ` AND kind = 'suggestion' AND gh_issue = 0`, issue, url)
+}
+
+// SuggestionIssue is a suggestion whose GitHub issue is still open.
+type SuggestionIssue struct {
+	ID     int64
+	Issue  int
+	URL    string
+	Title  string
+	Name   string
+	Email  string
+	UserID int64
+}
+
+// OpenSuggestionIssues lists the suggestions whose GitHub issue was open when
+// last checked.
+func (s *Store) OpenSuggestionIssues() ([]SuggestionIssue, error) {
+	rows, err := s.db.Query(`SELECT id, gh_issue, gh_url, subject, name, email, user_id FROM contact_threads
+		WHERE kind = 'suggestion' AND gh_issue > 0 AND gh_state = 'open' ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SuggestionIssue
+	for rows.Next() {
+		var x SuggestionIssue
+		if err := rows.Scan(&x.ID, &x.Issue, &x.URL, &x.Title, &x.Name, &x.Email, &x.UserID); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+// CloseSuggestionIssue records that its GitHub issue was closed, and why.
+func (s *Store) CloseSuggestionIssue(id int64, reason, body string) (ContactPost, error) {
+	return s.addContactPostWhere(id, "github", 0, body, `, gh_state = 'closed', gh_reason = ?`, ` AND gh_state = 'open'`, reason)
 }

@@ -20,6 +20,7 @@
 	let loaded = $state(false);
 	let error = $state('');
 	let showAll = $state(false);
+	let showClosed = $state(false);
 	const SHOWN = 8;
 
 	async function load() {
@@ -37,6 +38,7 @@
 	onMount(load);
 
 	function status(t: ContactThread): { text: string; cls: string } {
+		if (t.closedAt) return { text: `Closed ${ago(t.closedAt)}`, cls: 'text-fg-faint' };
 		if (t.ghIssue && t.ghState === 'closed')
 			return t.ghReason === 'completed'
 				? { text: `Done · #${t.ghIssue}`, cls: 'text-signal' }
@@ -47,7 +49,9 @@
 		if (t.replies) return { text: `Answered ${ago(t.repliedAt)}`, cls: 'text-signal' };
 		return { text: 'Marked handled', cls: 'text-fg-faint' };
 	}
-	const shown = $derived(showAll ? threads : threads.slice(0, SHOWN));
+	const open = $derived(threads.filter((t) => !t.closedAt));
+	const closed = $derived(threads.filter((t) => t.closedAt));
+	const shown = $derived(showAll ? open : open.slice(0, SHOWN));
 	const card = cardOpen('contact');
 </script>
 
@@ -74,8 +78,10 @@
 	{:else if loaded && !threads.length}
 		<p class="text-fg-faint {pad} py-3 text-xs">No messages or suggestions yet.</p>
 	{:else}
-		<ul class="divide-line/60 divide-y">
-			{#each shown as t (t.id)}
+		{#if !open.length}
+			<p class="text-fg-faint {pad} py-3 text-xs">Nothing open: every conversation is closed.</p>
+		{/if}
+		{#snippet row(t: ContactThread)}
 				{@const st = status(t)}
 				<li>
 					<a href="/admin/contact/{t.id}" class="hover:bg-ink-2/60 flex items-center gap-3 {pad} py-2.5 transition-colors">
@@ -98,12 +104,29 @@
 						</span>
 					</a>
 				</li>
-			{/each}
+		{/snippet}
+		<ul class="divide-line/60 divide-y">
+			{#each shown as t (t.id)}{@render row(t)}{/each}
 		</ul>
-		{#if threads.length > SHOWN}
+		{#if open.length > SHOWN}
 			<button onclick={() => (showAll = !showAll)} class="text-fg-dim hover:text-fg w-full {pad} border-line/60 border-t py-2 text-left text-xs">
-				{showAll ? 'Show fewer' : `Show all ${threads.length}`}
+				{showAll ? 'Show fewer' : `Show all ${open.length} open`}
 			</button>
+		{/if}
+		{#if closed.length}
+			<button
+				onclick={() => (showClosed = !showClosed)}
+				aria-expanded={showClosed}
+				class="text-fg-dim hover:text-fg border-line/60 flex w-full items-center gap-1.5 border-t {pad} py-2 text-left text-xs"
+			>
+				<svg viewBox="0 0 24 24" class="h-3 w-3 transition-transform {showClosed ? '' : '-rotate-90'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+				Closed ({closed.length})
+			</button>
+			{#if showClosed}
+				<ul class="divide-line/60 border-line/60 divide-y border-t opacity-75">
+					{#each closed as t (t.id)}{@render row(t)}{/each}
+				</ul>
+			{/if}
 		{/if}
 	{/if}
 </section>

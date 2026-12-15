@@ -1427,12 +1427,15 @@ export interface ContactThread {
   /** Edits: the paragraph's markup before, and as suggested. */
   editOld?: string;
   editNew?: string;
+  /** When an admin closed it; absent = open. An email back from them reopens it. */
+  closedAt?: string;
 }
 /** message = theirs from the form, note = admins only, reply = we emailed it,
- *  inbound = their emailed answer, github = sent to / closed on GitHub. */
+ *  inbound = their emailed answer, github = sent to / closed on GitHub,
+ *  closed / reopened = an admin closed or reopened the conversation. */
 export interface ContactPost {
   id: number;
-  kind: "message" | "note" | "reply" | "inbound" | "github";
+  kind: "message" | "note" | "reply" | "inbound" | "github" | "closed" | "reopened";
   userId?: number;
   author?: string;
   body: string;
@@ -1450,6 +1453,9 @@ export const adminContact = {
     mutate<ContactPost>(`/api/admin/contact/${id}/reply`, "POST", csrf, { body }),
   setWaiting: (csrf: string, id: number, waiting: boolean) =>
     mutate<{ ok: boolean }>(`/api/admin/contact/${id}/status`, "POST", csrf, { waiting }),
+  /** Close (set aside, listed last) or reopen a conversation. */
+  setClosed: (csrf: string, id: number, closed: boolean) =>
+    mutate<{ post: ContactPost }>(`/api/admin/contact/${id}/close`, "POST", csrf, { closed }),
   remove: (csrf: string, id: number) => mutate<{ ok: boolean }>(`/api/admin/contact/${id}`, "DELETE", csrf),
   /** Open the GitHub issue for a suggestion (title/body as the admin tidied them). */
   toGitHub: (csrf: string, id: number, title: string, body: string) =>

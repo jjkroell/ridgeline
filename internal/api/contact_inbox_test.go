@@ -125,7 +125,8 @@ func TestContactInbox(t *testing.T) {
 		for _, req := range []struct{ method, path string }{
 			{"GET", "/api/admin/contact"}, {"GET", "/api/admin/contact/" + id},
 			{"POST", "/api/admin/contact/" + id + "/notes"}, {"POST", "/api/admin/contact/" + id + "/reply"},
-			{"POST", "/api/admin/contact/" + id + "/status"}, {"DELETE", "/api/admin/contact/" + id},
+			{"POST", "/api/admin/contact/" + id + "/status"}, {"POST", "/api/admin/contact/" + id + "/close"},
+			{"DELETE", "/api/admin/contact/" + id},
 		} {
 			if resp, _ := c.do(req.method, req.path, map[string]any{"body": "x", "waiting": false}, true); resp.StatusCode != 401 && resp.StatusCode != 403 {
 				t.Fatalf("non-admin %s %s = %d", req.method, req.path, resp.StatusCode)
@@ -254,5 +255,69 @@ func TestContactCopyOnDevGoesToMailboxOnly(t *testing.T) {
 	postContactAs(t, verifiedMember(t, st, ts.URL, "pat@visitor.example", "Pat"), map[string]string{"message": "hi"})
 	if c := fm.ofKind("contact"); len(c) != 1 || c[0].to != "team@example.org" {
 		t.Fatalf("dev copy = %+v", c)
+	}
+}
+
+// An admin closes a conversation: logged in it, not waiting, listed after the
+// open ones. Closing twice is refused; reopening works; and an email back
+// from the sender reopens a closed one, so it's never missed.
+func TestContactClose(t *testing.T) {
+	st, base, _ := inboxEnv(t, false)
+	admin := firstAdmin(t, base)
+	pat := verifiedMember(t, st, base, "pat@visitor.example", "Pat")
+	if postContactAs(t, pat, map[string]string{"message": "first"}) != 200 ||
+		postContactAs(t, verifiedMember(t, st, base, "sam@visitor.example", "Sam"), map[string]string{"message": "second"}) != 200 {
+		t.Fatal("contact failed")
+	}
+	byBody, _ := contactThreads(t, admin)
+	firstID := int64(byBody["first"]["thread"].(map[string]any)["id"].(float64))
+	id := strconv.FormatInt(firstID, 10)
+
+	close := func(closed bool) int {
+		resp, _ := admin.do("POST", "/api/admin/contact/"+id+"/close", map[string]any{"closed": closed}, true)
+		return resp.StatusCode
+	}
+	if c := close(true); c != 200 {
+		t.Fatalf("close = %d", c)
+	}
+	if c := close(true); c != 409 {
+		t.Fatalf("close again = %d, want 409", c)
+	}
+	byBody, list := contactThreads(t, admin)
+	th := byBody["first"]["thread"].(map[string]any)
+	if th["closedAt"] == nil || th["waiting"] != false || list["waiting"] != float64(1) {
+		t.Fatalf("closed thread %v, list waiting %v", th, list["waiting"])
+	}
+	threads := list["threads"].([]any)
+	if last := threads[len(threads)-1].(map[string]any); last["id"].(float64) != float64(firstID) {
+		t.Fatalf("closed conversation not listed last: %v", threads)
+	}
+	posts := byBody["first"]["posts"].([]any)
+	if p := posts[len(posts)-1].(map[string]any); p["kind"] != "closed" || p["author"] == "" {
+		t.Fatalf("close not logged: %v", p)
+	}
+
+	if c := close(false); c != 200 {
+		t.Fatalf("reopen = %d", c)
+	}
+	if c := close(false); c != 409 {
+		t.Fatalf("reopen again = %d, want 409", c)
+	}
+	byBody, _ = contactThreads(t, admin)
+	if th := byBody["first"]["thread"].(map[string]any); th["closedAt"] != nil {
+		t.Fatalf("still closed after reopening: %v", th)
+	}
+
+	// Closed, then the sender emails back: open and waiting again.
+	close(true)
+	if _, err := st.RecordContactInbound(firstID, "<m1@example>", "one more thing"); err != nil {
+		t.Fatal(err)
+	}
+	byBody, _ = contactThreads(t, admin)
+	if th := byBody["first"]["thread"].(map[string]any); th["closedAt"] != nil || th["waiting"] != true {
+		t.Fatalf("email back didn't reopen: %v", th)
+	}
+	if resp, _ := admin.do("POST", "/api/admin/contact/99999/close", map[string]any{"closed": true}, true); resp.StatusCode != 404 {
+		t.Fatalf("missing = %d, want 404", resp.StatusCode)
 	}
 }

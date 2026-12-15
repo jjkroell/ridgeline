@@ -57,12 +57,16 @@ type ContactThread struct {
 	// Edits: the paragraph's markup before, and as suggested (textedit).
 	EditOld string `json:"editOld,omitempty"`
 	EditNew string `json:"editNew,omitempty"`
+	// ClosedAt is when an admin closed it ("" = open). Closed conversations
+	// are listed last and never count as waiting; an email back from the
+	// sender reopens it.
+	ClosedAt string `json:"closedAt,omitempty"`
 }
 
 // ContactPost is one entry in a conversation.
 type ContactPost struct {
 	ID        int64  `json:"id"`
-	Kind      string `json:"kind"` // message, note, reply, inbound, github
+	Kind      string `json:"kind"` // message, note, reply, inbound, github, closed, reopened
 	UserID    int64  `json:"userId,omitempty"`
 	Author    string `json:"author,omitempty"` // the admin, for notes and replies
 	Body      string `json:"body"`
@@ -81,7 +85,7 @@ func contactNow() string { return time.Now().UTC().Format(time.RFC3339) }
 const contactThreadCols = `t.id, t.user_id, COALESCE(u.display_name, ''), t.name, t.subject, t.created_at, t.last_at,
 	COALESCE(t.replied_at, ''), t.replies, COALESCE(t.last_inbound_at, ''), t.waiting,
 	(SELECT COUNT(*) FROM contact_posts p WHERE p.thread_id = t.id),
-	t.kind, t.page, t.credit, t.gh_issue, t.gh_url, t.gh_state, t.gh_reason, t.edit_old, t.edit_new`
+	t.kind, t.page, t.credit, t.gh_issue, t.gh_url, t.gh_state, t.gh_reason, t.edit_old, t.edit_new, t.closed_at`
 
 const contactThreadFrom = ` FROM contact_threads t LEFT JOIN users u ON u.id = t.user_id AND t.user_id != 0`
 
@@ -90,7 +94,7 @@ func scanContactThread(sc interface{ Scan(...any) error }) (ContactThread, error
 	var waiting, credit int
 	err := sc.Scan(&c.ID, &c.UserID, &c.UserName, &c.Name, &c.Subject, &c.CreatedAt, &c.LastAt,
 		&c.RepliedAt, &c.Replies, &c.LastInboundAt, &waiting, &c.Posts,
-		&c.Kind, &c.Page, &credit, &c.GHIssue, &c.GHURL, &c.GHState, &c.GHReason, &c.EditOld, &c.EditNew)
+		&c.Kind, &c.Page, &credit, &c.GHIssue, &c.GHURL, &c.GHState, &c.GHReason, &c.EditOld, &c.EditNew, &c.ClosedAt)
 	c.Waiting = waiting != 0
 	c.Credit = credit != 0
 	return c, err
@@ -117,10 +121,11 @@ func (s *Store) CreateContact(userID int64, name, email, subject, body string) (
 	return id, tx.Commit()
 }
 
-// ContactThreads lists every conversation, the ones waiting on us first, then
-// newest activity first. A few hundred rows at most, so it's read whole.
+// ContactThreads lists every conversation: open ones before closed, the ones
+// waiting on us first, then newest activity first. A few hundred rows at
+// most, so it's read whole.
 func (s *Store) ContactThreads() ([]ContactThread, error) {
-	rows, err := s.db.Query(`SELECT ` + contactThreadCols + contactThreadFrom + ` ORDER BY t.waiting DESC, t.last_at DESC, t.id DESC`)
+	rows, err := s.db.Query(`SELECT ` + contactThreadCols + contactThreadFrom + ` ORDER BY t.closed_at != '', t.waiting DESC, t.last_at DESC, t.id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -232,8 +237,9 @@ func (s *Store) RecordContactReply(id, adminID int64, body string) (ContactPost,
 
 // SetContactWaiting marks a conversation as needing an answer, or not (an
 // admin handled it another way, or it's spam they'd rather keep).
+// Marking a closed one waiting reopens it.
 func (s *Store) SetContactWaiting(id int64, waiting bool) error {
-	res, err := s.db.Exec(`UPDATE contact_threads SET waiting = ? WHERE id = ?`, waiting, id)
+	res, err := s.db.Exec(`UPDATE contact_threads SET waiting = ?, closed_at = CASE WHEN ? THEN '' ELSE closed_at END WHERE id = ?`, waiting, waiting, id)
 	if err != nil {
 		return err
 	}
@@ -241,6 +247,28 @@ func (s *Store) SetContactWaiting(id int64, waiting bool) error {
 		return ErrContactNotFound
 	}
 	return nil
+}
+
+// ErrContactUnchanged: closing a closed conversation, or reopening an open one.
+var ErrContactUnchanged = errors.New("contact: already in that state")
+
+// SetContactClosed closes a conversation (no longer waiting on us, listed
+// last) or reopens it, and logs who did it in the conversation.
+func (s *Store) SetContactClosed(id, adminID int64, closed bool) (ContactPost, error) {
+	var p ContactPost
+	var err error
+	if closed {
+		p, err = s.addContactPostWhere(id, "closed", adminID, "Closed the conversation", `, closed_at = ?, waiting = 0`, ` AND closed_at = ''`, contactNow())
+	} else {
+		p, err = s.addContactPostWhere(id, "reopened", adminID, "Reopened the conversation", `, closed_at = ''`, ` AND closed_at != ''`)
+	}
+	if errors.Is(err, ErrContactNotFound) {
+		var n int
+		if s.db.QueryRow(`SELECT COUNT(*) FROM contact_threads WHERE id = ?`, id).Scan(&n); n > 0 {
+			return p, ErrContactUnchanged
+		}
+	}
+	return p, err
 }
 
 // DeleteContact removes a conversation and everything in it.
@@ -301,7 +329,7 @@ func (s *Store) ContactByToken(token string) (ContactRecipient, error) {
 }
 
 // RecordContactInbound files the sender's emailed reply and marks the
-// conversation as waiting on us again. messageID (may be empty) stops a
+// conversation as waiting on us again (reopening it if it was closed). messageID (may be empty) stops a
 // webhook retry from filing the same email twice.
 func (s *Store) RecordContactInbound(id int64, messageID, body string) (ContactPost, error) {
 	now := contactNow()
@@ -326,7 +354,8 @@ func (s *Store) RecordContactInbound(id int64, messageID, body string) (ContactP
 			return ContactPost{}, ErrContactDuplicate
 		}
 	}
-	res, err := tx.Exec(`UPDATE contact_threads SET last_at = ?, last_inbound_at = ?, waiting = 1 WHERE id = ?`, now, now, id)
+	// Waiting on us again, and open again if an admin had closed it.
+	res, err := tx.Exec(`UPDATE contact_threads SET last_at = ?, last_inbound_at = ?, waiting = 1, closed_at = '' WHERE id = ?`, now, now, id)
 	if err != nil {
 		return ContactPost{}, err
 	}

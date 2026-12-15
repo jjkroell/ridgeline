@@ -27,6 +27,10 @@
 	import SeasonSnow from '$lib/components/SeasonSnow.svelte';
 	import { seasonal } from '$lib/seasonal.svelte';
 	import { liveSpeed, speedLabel } from '$lib/live-speed.svelte';
+	import { liveTypes } from '$lib/live-types.svelte';
+	import LiveTypeControl from '$lib/components/LiveTypeControl.svelte';
+	import { portal } from '$lib/portal';
+	let typesOpen = $state(false);
 	import { PulseEngine } from '$lib/live-pulse';
 
 	let mapEl: HTMLDivElement;
@@ -128,6 +132,7 @@
 
 	function spawn(ev: { path?: string[]; payloadType: string; messageHash: string }) {
 		if (!ev.path?.length) return;
+		if (!liveTypes.shows(ev.payloadType)) return; // hidden in Types
 		// Colour per message hash, matching the desktop comets (and the Recent
 		// Packets flag there); keeps the propagation colours consistent app-wide.
 		const color = hashColor(ev.messageHash);
@@ -290,6 +295,7 @@
 	onMount(() => {
 		seasonal.load();
 		liveSpeed.load();
+		liveTypes.load();
 		basemap.init();
 		if (incoming.basemap) basemap.preview(incoming.basemap);
 		webglOk = hasWebGL();
@@ -343,7 +349,7 @@
 	<BasemapSelector compact posClass="top-14 left-3" />
 	{/if}
 	<!-- Bottom-left: packet speed (tap to step ¼× … 3×) and the seasonal theme toggle (only in season). -->
-	<div class="absolute bottom-3 left-3 z-20 flex gap-2">
+	<div class="absolute right-16 bottom-3 left-3 z-20 flex flex-wrap-reverse gap-2">
 	<button
 		onclick={() => liveSpeed.cycle()}
 		aria-label="Packet speed {speedLabel(liveSpeed.value)}, tap to change"
@@ -353,6 +359,16 @@
 	>
 		<svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 13l4-4" /><path d="M3.5 17a9 9 0 1 1 17 0" /></svg>
 		<span class="tnum">{speedLabel(liveSpeed.value)}</span>
+	</button>
+	<button
+		onclick={() => (typesOpen = true)}
+		aria-label="Packet types shown: {liveTypes.summary}"
+		class="border-line/60 bg-ink-2/85 flex h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-medium shadow-lg backdrop-blur-md {liveTypes.hidden.length
+			? 'text-signal'
+			: 'text-fg-dim'}"
+	>
+		<svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z" /></svg>
+		<span class="tnum">{liveTypes.hidden.length ? liveTypes.summary : 'Types'}</span>
 	</button>
 	{#if seasonal.season}
 		{@const ss = seasonal.season}
@@ -383,6 +399,21 @@
 		{/if}
 	{/if}
 	</div>
+	{#if typesOpen}
+		<div use:portal class="fixed inset-0 z-[60] flex items-end" role="presentation">
+			<button class="absolute inset-0 bg-black/50" aria-label="Close" onclick={() => (typesOpen = false)}></button>
+			<div role="dialog" aria-modal="true" aria-label="Packet types" class="border-line bg-ink-2 relative w-full rounded-t-2xl border-t px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl">
+				<div class="mb-3 flex items-center justify-between">
+					<div>
+						<div class="text-fg font-600">Packet types</div>
+						<div class="text-fg-faint text-xs">Which packets the map animates. Remembered on this device.</div>
+					</div>
+					<button onclick={() => (typesOpen = false)} class="text-signal px-2 py-1 text-sm font-600">Done</button>
+				</div>
+				<div class="max-h-[60vh] overflow-y-auto"><LiveTypeControl list /></div>
+			</div>
+		</div>
+	{/if}
 	{#if sheetNode}
 		<NodeSheet node={sheetNode} onclose={() => (sheetNode = null)} />
 	{/if}

@@ -6,21 +6,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { liveSpeed, SPEEDS, speedLabel } from '$lib/live-speed.svelte';
+	import MapSection from './MapSection.svelte';
 
 	onMount(() => liveSpeed.load());
 	const idx = $derived(Math.max(0, SPEEDS.indexOf(liveSpeed.value)));
 </script>
 
-<div class="mb-3">
-	<div class="label mb-1 flex items-center justify-between">
-		<span>Speed</span>
-		<button
-			onclick={() => liveSpeed.set(1)}
-			title="Back to normal speed"
-			class="tnum transition-colors {liveSpeed.value === 1 ? 'text-fg-faint' : 'text-signal hover:text-fg'}"
-			>{speedLabel(liveSpeed.value)}</button
-		>
-	</div>
+<MapSection id="speed" title="Speed" summary={speedLabel(liveSpeed.value)} changed={liveSpeed.value !== 1}>
 	<input
 		type="range"
 		min="0"
@@ -33,6 +25,8 @@
 		class="accent-signal h-1 w-full cursor-pointer"
 	/>
 	<div class="text-fg-faint mt-0.5 flex justify-between text-[0.58rem]">
-		<span>Slower</span><span>Faster</span>
+		<span>Slower</span>
+		{#if liveSpeed.value !== 1}<button onclick={() => liveSpeed.set(1)} class="text-signal hover:underline">Normal</button>{/if}
+		<span>Faster</span>
 	</div>
-</div>
+</MapSection>

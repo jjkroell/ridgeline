@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { portal } from '$lib/portal';
 	import Seo from '$lib/components/Seo.svelte';
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
@@ -110,13 +111,7 @@
 	});
 
 	let adding = $state(false);
-	// The Add window is drawn straight under <body>: inside the phone layout's
-	// scrolling <main> the tab bar paints over its bottom, and main's touch
-	// handlers (pull to refresh, edge swipe back) would see its scrolling.
-	function portal(node: HTMLElement) {
-		document.body.appendChild(node);
-		return { destroy: () => node.remove() };
-	}
+	// The Add window is drawn straight under <body> (use:portal).
 	// Which add form shows — one channel type at a time.
 	let addKind = $state<'hashtag' | 'private'>('hashtag');
 	const addKinds = [

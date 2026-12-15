@@ -35,6 +35,8 @@
 	import SeasonalControls from '$lib/components/SeasonalControls.svelte';
 	import SeasonSnow from '$lib/components/SeasonSnow.svelte';
 	import SpeedControl from '$lib/components/SpeedControl.svelte';
+	import LiveTypeControl from '$lib/components/LiveTypeControl.svelte';
+	import { liveTypes } from '$lib/live-types.svelte';
 	import { liveSpeed } from '$lib/live-speed.svelte';
 	import { seasonal } from '$lib/seasonal.svelte';
 	import { chime } from '$lib/live-audio.svelte';
@@ -95,7 +97,8 @@
 	let selected = $state<LiveGroup | null>(null);
 	// ?node=<pubkey> opens that node's panel, as on /map.
 	let nodeKey = $state<string | null>(page.url.searchParams.get('node'));
-	const recent = $derived(groupLive(live.events).slice(0, 15));
+	// Matches the map: hidden packet types are left out of the list too.
+	const recent = $derived(groupLive(live.events.filter((e) => liveTypes.shows(e.payloadType))).slice(0, 15));
 
 	// ── propagation pulses (shared, renderer-agnostic engine) ──────────────
 	// The pulse geometry (hop resolution, comet animation, node ripples) lives in
@@ -480,6 +483,7 @@
 				bind:open={mapCtrlOpen}
 				pos={fbBanner ? 'top-16' : 'top-3'}
 			>
+				<LiveTypeControl />
 				<SpeedControl />
 				<ChimeControls />
 			</MapRoleFilter>
@@ -498,6 +502,7 @@
 		</div>
 
 		<MapRoleFilter bind:selected={selectedRoles} title="Map Control" bind:open={mapCtrlOpen}>
+			<LiveTypeControl />
 			<SpeedControl />
 			<ChimeControls />
 		</MapRoleFilter>
@@ -531,7 +536,9 @@
 			{#if panelOpen}
 				<div class="max-h-[300px] overflow-y-auto">
 					{#if recent.length === 0}
-						<div class="text-fg-faint px-3 py-6 text-center text-xs">Waiting for packets…</div>
+						<div class="text-fg-faint px-3 py-6 text-center text-xs">
+							{liveTypes.hidden.length ? 'Waiting for packets of the types shown…' : 'Waiting for packets…'}
+						</div>
 					{:else}
 						<div class="divide-line/40 divide-y">
 							{#each recent as g (g.key)}

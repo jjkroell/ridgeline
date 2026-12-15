@@ -4,6 +4,7 @@
 // per-frame geometry that a renderer turns into pixels. The MapLibre live map
 // feeds the output into GeoJSON sources; the WebGL-free Leaflet fallback draws it
 // onto a 2-D canvas. Keeping the logic here means both stay identical.
+import { liveTypes } from '$lib/live-types.svelte';
 import { live } from '$lib/live.svelte';
 import type { Node, LiveEvent } from './api';
 
@@ -204,6 +205,8 @@ export class PulseEngine {
 		const now = performance.now();
 		for (const ev of events.slice(0, 60)) {
 			if (!ev.path || ev.path.length < 1) continue;
+			// Packet types the viewer has hidden (Map Control → Packet types).
+			if (!liveTypes.shows(ev.payloadType)) continue;
 			// Only pulse genuinely fresh arrivals — skip the last-hour history the
 			// feed seeds into the shared buffer, so the map doesn't burst on load.
 			// Timed by when the event reached this browser, not by receivedAt:

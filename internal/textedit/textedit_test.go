@@ -119,3 +119,87 @@ func TestNotEditable(t *testing.T) {
 		}
 	}
 }
+
+// With no change, the file comes back byte for byte; with a one-word change,
+// only the line holding that word changes.
+func TestApplyKeepsLineBreaks(t *testing.T) {
+	same, total := 0, 0
+	for name, src := range pages(t) {
+		for _, p := range Paragraphs(src) {
+			total++
+			out, err := Apply(src, p, p.Markup)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out == src {
+				same++
+			} else {
+				t.Logf("%s: not byte-identical: %q", name, p.Plain[:min(60, len(p.Plain))])
+			}
+		}
+	}
+	if same != total {
+		t.Fatalf("only %d of %d paragraphs round-trip byte for byte", same, total)
+	}
+	t.Logf("%d of %d paragraphs round-trip byte for byte", same, total)
+
+	src := pages(t)["../../web/src/routes/settings/+page.svelte"]
+	p, ok := Find(src, "Companions: in the MeshCore app, open the radio settings, choose the USA/Canada preset, then change the frequency to 909.000. The preset then shows as Custom, which is expected.")
+	if !ok {
+		t.Fatal("not found")
+	}
+	// Fits on its line: only that line changes.
+	if n := changedLines(t, src, p, strings.Replace(p.Markup, "909.000.", "909.0.", 1)); n != 1 {
+		t.Fatalf("short edit changed %d lines, want 1", n)
+	}
+	// Overflows its line: the last word moves down, so two lines change and
+	// nothing else.
+	if n := changedLines(t, src, p, strings.Replace(p.Markup, "909.000.", "909.000 MHz.", 1)); n != 2 {
+		t.Fatalf("overflowing edit changed %d lines, want 2", n)
+	}
+}
+
+func changedLines(t *testing.T, src string, p Paragraph, markup string) int {
+	t.Helper()
+	out, err := Apply(src, p, markup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := strings.Split(src, "\n"), strings.Split(out, "\n")
+	if len(a) != len(b) {
+		t.Fatalf("line count %d → %d", len(a), len(b))
+	}
+	n := 0
+	for i := range a {
+		if a[i] != b[i] {
+			n++
+		}
+	}
+	return n
+}
+
+// A long insertion still wraps, only where it has to.
+func TestApplyRewrapsOnlyLongLines(t *testing.T) {
+	src := "<section id=\"s\">\n\t<p>\n\t\tFirst line of the paragraph stays exactly as it was written here.\n\t\tSecond line gets a change.\n\t\tThird line stays.\n\t</p>\n</section>\n"
+	p, ok := Find(src, "First line of the paragraph stays exactly as it was written here. Second line gets a change. Third line stays.")
+	if !ok {
+		t.Fatal("not found")
+	}
+	long := strings.Replace(p.Markup, "gets a change.", "gets a much longer change that will certainly not fit on one line of one hundred characters any more.", 1)
+	out, err := Apply(src, p, long)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(out, "\n")
+	if lines[2] != "\t\tFirst line of the paragraph stays exactly as it was written here." {
+		t.Fatalf("first line changed: %q", lines[2])
+	}
+	if !strings.Contains(out, " Third line stays.\n\t</p>") {
+		t.Fatalf("paragraph end lost:\n%s", out)
+	}
+	for _, l := range lines {
+		if lineWidth(l) > Width {
+			t.Fatalf("line too long: %q", l)
+		}
+	}
+}

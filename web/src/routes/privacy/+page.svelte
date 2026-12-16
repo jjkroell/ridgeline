@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Seo from '$lib/components/Seo.svelte';
 	import { consent } from '$lib/consent.svelte';
+	import { env } from '$lib/env.svelte';
 	import { ANALYTICS_ENABLED, ANALYTICS_PROVIDER } from '$lib/analytics';
 
 	const CONTACT = 'jesse@kroell.ca';
@@ -105,17 +106,19 @@
 		<p>
 			Accounts are optional. If you create one, we store your email address, a display name, and a
 			hashed password so you can sign in, claim nodes, leave notes, and receive notifications you ask
-			for. Email is used only for verification and the notifications you enable. If you say you monitor
-			the emergency channel, your radio’s name is shown on its public monitoring list. You can edit your
+			for. Email is used only for verification and the notifications you enable.{#if !env.sosRetired} If you say you monitor
+			the emergency channel, your radio’s name is shown on its public monitoring list.{/if} You can edit your
 			profile or <strong>delete your account</strong> at any time from your account page; deleting it
 			removes your personal data and releases any nodes you had claimed.
 		</p>
+		{#if !env.sosRetired}
 		<p>
 			If you answered the emergency channel survey (now closed), we keep your answers, and your email only if you
 			gave one so we could reply; if you were signed in, the answers are linked to your account. To spot repeat
 			answers we kept a scrambled code made from your IP address (never the address itself). Only Ridgeline’s
 			admins can read them. Ask us to delete them at any time.
 		</p>
+		{/if}
 		<p>
 			If you write to us through the <a href="/contact" class="text-signal hover:underline">Contact us</a> page (you
 			need to be signed in), we keep your message linked to your account, with your name and email address, our

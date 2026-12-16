@@ -524,6 +524,10 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	if s.store.EmergencyEnabled() {
 		h["emergency"] = store.SOSChannel
 	}
+	// Ridgeline's #sos integration has ended (store.SOSRetireAt).
+	if store.SOSRetired(time.Now()) {
+		h["sosRetired"] = "1"
+	}
 	writeJSON(w, h)
 }
 

@@ -7,6 +7,9 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/jjkroell/ridgeline/internal/store"
 )
 
 // searchCrawlers are the search engines' user-agent tokens (lower case). Keep in
@@ -68,6 +71,18 @@ func (s *Server) crawlRules(next http.Handler) http.Handler {
 			return
 		}
 		clean := path.Clean("/" + r.URL.Path)
+		// Ridgeline's #sos integration has ended (store.SOSRetireAt): its
+		// guide and the old links to it go to the home page.
+		if store.SOSRetired(time.Now()) {
+			switch clean {
+			case "/sos", "/mayday", "/survey", "/sos.html":
+				http.Redirect(w, r, "/", http.StatusFound)
+				return
+			case "/m/sos", "/m/mayday", "/m/survey", "/m/sos.html":
+				http.Redirect(w, r, "/m", http.StatusFound)
+				return
+			}
+		}
 		// The emergency channel was #mayday (guide /mayday) from v0.24.88 until
 		// the survey brought #sos back: old links land on the #sos guide.
 		if clean == "/mayday" || clean == "/m/mayday" {

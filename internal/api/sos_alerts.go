@@ -74,6 +74,9 @@ func (s *Server) flushSOSAlerts() {
 	n := &s.sosMail
 	n.mu.Lock()
 	batch := n.pending
+	if store.SOSRetired(time.Now()) {
+		batch = nil // the integration ended while this batch waited
+	}
 	prevSent, prevTests := n.lastSent, n.lastTests
 	n.pending, n.timer, n.lastSent = nil, nil, time.Now()
 	n.lastTests = true
@@ -205,6 +208,9 @@ You're receiving this because you turned on #sos alert emails. Turn them off und
 // accountSOSAlerts turns the caller's #sos alert emails on or off, and
 // whether they include test messages. Either field may be sent alone.
 func (s *Server) accountSOSAlerts(w http.ResponseWriter, r *http.Request, user store.User) {
+	if s.sosEnded(w) {
+		return
+	}
 	var req struct {
 		Enabled *bool `json:"enabled"`
 		Tests   *bool `json:"tests"`
@@ -234,6 +240,9 @@ func (s *Server) accountSOSAlerts(w http.ResponseWriter, r *http.Request, user s
 // list. The name must be a companion radio Ridgeline has heard, and is listed
 // as that radio advertises it.
 func (s *Server) accountSOSMonitor(w http.ResponseWriter, r *http.Request, user store.User) {
+	if s.sosEnded(w) {
+		return
+	}
 	var req struct {
 		Enabled *bool  `json:"enabled"`
 		Name    string `json:"name"`
@@ -281,4 +290,14 @@ func fmtOptBool(b *bool) string {
 		return "on"
 	}
 	return "off"
+}
+
+// sosEnded answers 410 once Ridgeline's #sos integration has ended
+// (store.SOSRetireAt), for every endpoint that would change it.
+func (s *Server) sosEnded(w http.ResponseWriter) bool {
+	if !store.SOSRetired(time.Now()) {
+		return false
+	}
+	writeErr(w, http.StatusGone, store.ErrSOSRetired.Error()+".")
+	return true
 }

@@ -128,7 +128,7 @@
 		const on = env.emergency;
 		untrack(() => {
 			sos.setEnabled(on);
-			announce.init(on);
+			announce.init();
 		});
 	});
 	// #sos alert flag on every page (the Channels nav item pulses from it).

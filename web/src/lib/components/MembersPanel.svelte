@@ -6,6 +6,7 @@
 	// is confirmed, so host pages just drop it in. `compact` switches to the mobile
 	// card chrome and tightens padding.
 	import { auth } from '$lib/auth.svelte';
+	import { env } from '$lib/env.svelte';
 	import { adminUsers, type AuthUser } from '$lib/api';
 	import { ago } from '$lib/format';
 
@@ -215,9 +216,9 @@
 						{/if}
 					</div>
 					<div class="text-fg-faint truncate text-xs">{m.email} · joined {ago(m.createdAt)}</div>
-					{#if compact}<div class="mt-1.5">{@render sosPills(m)}</div>{/if}
+					{#if compact && !env.sosRetired}<div class="mt-1.5">{@render sosPills(m)}</div>{/if}
 				</div>
-				{#if !compact}{@render sosPills(m)}{/if}
+				{#if !compact && !env.sosRetired}{@render sosPills(m)}{/if}
 				<label class="text-fg-dim flex items-center gap-1.5 text-xs">
 					<input
 						type="checkbox"

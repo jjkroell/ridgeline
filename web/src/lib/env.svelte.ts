@@ -15,6 +15,9 @@ class Env {
 	/** The admin's emergency-channel switch: on = #sos's alerts, roster,
 	 *  guide and permanent channel are live. Off (the default) hides them all. */
 	emergency = $state(false);
+	/** Ridgeline's #sos integration has ended (store.SOSRetireAt, 31 Jan 2027):
+	 *  nothing about #sos shows any more, admin pages included. */
+	sosRetired = $state(false);
 	/** /api/health has answered (or failed): `season` is final for this load. */
 	loaded = $state(false);
 	#started = false;
@@ -30,6 +33,7 @@ class Env {
 				this.meshRadio = typeof j.meshRadio === 'string' ? j.meshRadio : '';
 				this.season = typeof j.season === 'string' && j.season ? j.season : null;
 				this.emergency = typeof j.emergency === 'string' && j.emergency !== '';
+				this.sosRetired = !!j.sosRetired;
 			}
 		} catch {
 			// Health unreachable — assume a normal instance; never show the banner

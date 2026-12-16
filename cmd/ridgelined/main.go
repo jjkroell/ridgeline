@@ -152,8 +152,8 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	} else if n > 0 {
 		log.Info("registered confirmed hashtag channels", "count", n)
 	}
-	// #sos is a permanent channel: always decrypted, confirmed or not, so its
-	// monitor roster (senders of "test") builds from the first packet.
+	// #sos is a permanent channel: always decrypted, confirmed or not, until
+	// its integration ends (store.SOSRetireAt; runSOSRetirement).
 	store.RegisterSOSChannel()
 	for _, name := range cfg.HashtagChannels {
 		if _, err := st.AddChannelCandidate(name, store.ChannelSourceConfig, nil); err != nil {
@@ -334,6 +334,7 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	apiServer.SetActivityIndex(activity)
 	go runActivityIndex(ctx, st, activity, log)
 	go loadSOSAlert(ctx, st, log)
+	go runSOSRetirement(ctx, st, log)
 	go apiServer.WatchSuggestions(ctx)
 	if cfg.ObservationRetentionDays > 0 {
 		go runObservationRetention(ctx, st, cfg.ObservationRetentionDays, log)
@@ -994,6 +995,45 @@ func runActivityIndex(ctx context.Context, st *store.Store, idx *analytics.Activ
 			return
 		case <-t.C:
 			update()
+		}
+	}
+}
+
+// runSOSRetirement ends Ridgeline's #sos integration at store.SOSRetireAt
+// (stops decoding #sos and takes it off the channel lists for good), then
+// deletes its stored data store.SOSPurgeAfter later. Both steps are idempotent
+// and run at startup too if their moment has passed. A minute's tick is
+// cheap: until a step is due it only compares times.
+func runSOSRetirement(ctx context.Context, st *store.Store, log *slog.Logger) {
+	retired, purged := false, false
+	step := func() {
+		now := time.Now()
+		if !retired && store.SOSRetired(now) {
+			if err := st.RetireSOS(now); err != nil {
+				log.Warn("sos retirement", "err", err)
+			} else {
+				retired = true
+				log.Info("sos integration ended: #sos no longer decoded or listed")
+			}
+		}
+		if retired && !purged && store.SOSPurgeDue(now) {
+			if n, err := st.PurgeSOSData(); err != nil {
+				log.Warn("sos data purge", "err", err)
+			} else {
+				purged = true
+				log.Info("sos data purged", "accounts", n)
+			}
+		}
+	}
+	step()
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for !purged {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			step()
 		}
 	}
 }

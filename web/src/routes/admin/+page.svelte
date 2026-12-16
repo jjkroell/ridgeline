@@ -16,6 +16,7 @@
 	import AdminLogPanel from '$lib/components/AdminLogPanel.svelte';
 	import SeasonsPanel from '$lib/components/SeasonsPanel.svelte';
 	import EmergencyPanel from '$lib/components/EmergencyPanel.svelte';
+	import { env } from '$lib/env.svelte';
 	import ContactPanel from '$lib/components/ContactPanel.svelte';
 	import CardToggle from '$lib/components/CardToggle.svelte';
 	import { cardOpen } from '$lib/card-open.svelte';
@@ -827,7 +828,7 @@
 		<AdminLogPanel />
 		<EmailLogPanel />
 		<SeasonsPanel />
-		<EmergencyPanel />
+		{#if !env.sosRetired}<EmergencyPanel />{/if}
 		<ChannelsPanel />
 	{/if}
 </div>

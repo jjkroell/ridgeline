@@ -10,6 +10,7 @@
 	import AdminLogPanel from '$lib/components/AdminLogPanel.svelte';
 	import SeasonsPanel from '$lib/components/SeasonsPanel.svelte';
 	import EmergencyPanel from '$lib/components/EmergencyPanel.svelte';
+	import { env } from '$lib/env.svelte';
 	import ContactPanel from '$lib/components/ContactPanel.svelte';
 	import ChannelsPanel from '$lib/components/ChannelsPanel.svelte';
 	import KnownBridgePicker from '$lib/components/KnownBridgePicker.svelte';
@@ -368,7 +369,7 @@
 			<AdminLogPanel compact />
 			<EmailLogPanel compact />
 			<SeasonsPanel compact />
-			<EmergencyPanel compact />
+			{#if !env.sosRetired}<EmergencyPanel compact />{/if}
 			<ChannelsPanel compact />
 		</div>
 </div>

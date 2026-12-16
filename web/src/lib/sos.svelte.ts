@@ -10,6 +10,7 @@ import { serverNow } from '$lib/server-clock.svelte';
 import { api, type SOSMonitor } from './api';
 import { channels, SOS_ID } from './channels.svelte';
 import { sosAlarm } from './sos-alarm.svelte';
+import { env } from './env.svelte';
 
 const INFO_KEY = 'ridgeline-sos-card';
 const ALERT_ACK_KEY = 'ridgeline-sos-alert-ack';
@@ -254,6 +255,7 @@ class SOS {
 		try {
 			const r = await api.sosMonitors();
 			this.setEnabled(r.enabled === true);
+			if (r.retired) env.sosRetired = true; // an open page learns it at the next poll
 			this.monitors = r.monitors ?? [];
 			const t = r.lastAlert ? +new Date(r.lastAlert) : 0;
 			// A newer alert than the last poll saw (and the live feed missed): ring.

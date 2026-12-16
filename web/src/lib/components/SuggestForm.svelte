@@ -41,6 +41,8 @@
 		}
 	}
 
+	const GITHUB_NEW_ISSUE = 'https://github.com/jjkroell/ridgeline/issues/new';
+
 	const field =
 		'border-line bg-ink-2 text-fg focus:border-signal w-full rounded-[var(--radius)] border px-3 py-2 text-sm outline-none';
 </script>
@@ -49,6 +51,7 @@
 	<p class="text-fg-faint text-sm">Loading…</p>
 {:else if !auth.user}
 	<AccountGate {mobile} why="Suggestions come from members, so we can let you know what happens to yours." />
+	{@render githubLink()}
 {:else if sent}
 	<div class="border-signal/40 bg-signal/10 rounded-[var(--radius)] border px-4 py-3">
 		<p class="text-signal text-sm font-600">Thanks, your suggestion is with the admins.</p>
@@ -93,5 +96,14 @@
 			The admins read every suggestion first. GitHub is public, so only the title, the description,
 			the page and (if ticked) your display name go there, never your email.
 		</p>
+		{@render githubLink()}
 	</form>
 {/if}
+
+{#snippet githubLink()}
+	<p class="text-fg-faint mt-4 text-xs leading-relaxed">
+		Already on GitHub?
+		<a href={GITHUB_NEW_ISSUE} target="_blank" rel="noopener noreferrer" class="text-signal hover:underline">Open an issue directly</a>
+		instead. It’s public as soon as you post it.
+	</p>
+{/snippet}

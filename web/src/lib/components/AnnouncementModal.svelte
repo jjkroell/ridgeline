@@ -1,14 +1,14 @@
 <script lang="ts">
 	import Modal from './Modal.svelte';
-	import { announce, RELEASE_ON } from '$lib/announce.svelte';
+	import { announce } from '$lib/announce.svelte';
+	import { env } from '$lib/env.svelte';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { seasonal } from '$lib/seasonal.svelte';
-	import { sos as sosState } from '$lib/sos.svelte';
 
 	// Each entry is one new capability, in user-facing terms. While a season is
 	// in force its own items lead (see $lib/seasonal.svelte; they vanish when it
-	// ends), then the newest release's (`latest`, red: the emergency channel);
+	// ends), then the newest release's (`latest`, red: #sos ending);
 	// `settings` is an earlier one, under an "Earlier" label.
 	onMount(() => seasonal.load());
 	const season = $derived(seasonal.season);
@@ -17,19 +17,14 @@
 		announce.close();
 		goto('/live-map');
 	}
-	// Land on #sos with its Monitoring card (the Yes / No) open.
-	function openMonitoring() {
-		sosState.setCard('monitors', true);
-		announce.close();
-	}
 	type Item = { icon: string; title: string; body: string; href?: string; cta?: string };
-	// The admin's emergency switch picks the note (announce.current): off, #sos
-	// is no longer monitored; on, #sos is monitored again.
-	const off: Item[] = [
+	// Ridgeline's #sos integration ends at 23:59 Pacific on 31 January 2027
+	// (store.SOSRetireAt). Once it has, these go and nothing here mentions #sos.
+	const ending: Item[] = [
 		{
-			icon: 'M18.4 5.6a9 9 0 11-12.8 0 9 9 0 0112.8 0zM5.6 5.6l12.8 12.8',
-			title: 'Ridgeline no longer monitors #sos',
-			body: 'Ridgeline has stopped watching the #sos channel. It no longer sends #sos alert emails, sounds the alarm, marks callers on the maps or keeps a list of who is monitoring. #sos still works on the mesh as an ordinary channel, but nobody is watching it through Ridgeline.'
+			icon: 'M12 7v5l3 2M12 3a9 9 0 110 18 9 9 0 010-18z',
+			title: 'Ridgeline stops monitoring #sos on January 31',
+			body: 'At 23:59 Pacific on Sunday, January 31, Ridgeline ends everything it does with the #sos channel: alert emails and the sign-up for them, the alarm, the red rings on the maps, the list of who is monitoring and the #sos guide. #sos also stops being a built-in channel here. Until then, everything works as it does now. For why it’s being turned off, or any other questions about it, please contact Patrick, VA7FI.'
 		},
 		{
 			icon: 'M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z',
@@ -38,27 +33,11 @@
 		},
 		{
 			icon: 'M5 12l5 5L20 7',
-			title: 'Nothing for you to do',
-			body: 'Your alert-email choice and your monitoring entry are kept, unused. You can leave #sos in your channel list or remove it.'
+			title: 'Your settings and channel list',
+			body: 'Your #sos alert-email choice and monitoring entry stop being used on January 31 and are deleted 45 days later. If #sos is in your channel list here, it stays as an ordinary channel that you can remove.'
 		}
 	];
-	const on: Item[] = [
-		{
-			icon: 'M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z',
-			title: '#sos is back',
-			body: 'Thanks to everyone who answered the survey: most of you wanted it, so Ridgeline watches #sos again, with alerts, alert emails and the red rings on the maps. Add #sos to your MeshCore app or radio (a hashtag channel, no key needed) and post there if you or someone near you needs help, saying where you are. In a life-threatening emergency, call 911 first if you can.',
-			href: '/sos',
-			cta: 'How to use #sos'
-		},
-		{
-			icon: 'M9 8a3.2 3.2 0 100-.01M3 20a6 6 0 0112 0M16 11l2 2 4-4',
-			title: 'Monitoring #sos? No message needed',
-			body: 'You don’t need to send anything on #sos to be listed. Sign in, open your account settings and answer Yes with your radio’s name. If you were on the list before #sos was switched off, you’re already back on it. Alert emails are back too for anyone who had them on, and you can change both there.',
-			href: '/account#sos-monitor',
-			cta: 'Account settings'
-		}
-	];
-	// Shown with the #sos note, in the ordinary (not emergency-red) style.
+	// Shown with the newest note, in the ordinary (not red) style.
 	const more: Item[] = [
 		{
 			icon: 'M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18M12 3a9 9 0 110 18 9 9 0 010-18z',
@@ -71,7 +50,7 @@
 			body: 'Ridgeline now stores what the mesh hears in a far more compact form: the same history in 2.4 GB instead of 6.4 GB. Pages, maps and node history should load faster.'
 		}
 	];
-	const latest = $derived(announce.current === RELEASE_ON ? on : off);
+	const latest = $derived(env.sosRetired ? [] : ending);
 	const settings: Item[] = [
 		{
 			icon: 'M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1M15 4v4M9 10v4M17 16v4',
@@ -144,6 +123,17 @@
 		</div>
 
 		<div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+			{#if latest.length}
+				<section
+					class="relative mb-1 overflow-hidden rounded-[var(--radius)] border px-4 py-4"
+					style="border-color:color-mix(in srgb, var(--color-coral) 45%, var(--color-line));background:color-mix(in srgb, var(--color-coral) 7%, transparent)"
+				>
+					<span class="bg-coral absolute inset-y-0 left-0 w-[3px]" aria-hidden="true"></span>
+					<div class="text-coral mb-3 text-xs font-700 tracking-wide uppercase" data-caps>Important</div>
+					{@render list(latest, true)}
+				</section>
+				{@render heading('Also new')}
+			{/if}
 			{#if season}
 			<ul class="flex flex-col gap-4">
 				{#each season.announce as item (item.title)}
@@ -156,14 +146,9 @@
 					</li>
 				{/each}
 			</ul>
-
-			{@render heading('Also new')}
+				<div class="mt-4"></div>
 			{/if}
-
-			{@render list(latest, true)}
-			{#if announce.current === RELEASE_ON}
-				<div class="mt-4">{@render list(more, false)}</div>
-			{/if}
+			{@render list(more, false)}
 			{@render heading('Earlier: recommended settings')}
 			{@render list(settings, false)}
 		</div>
@@ -175,14 +160,6 @@
 					class="rounded-[var(--radius)] border px-4 py-2 text-sm font-600 transition-[filter] hover:brightness-125"
 					style="border-color:color-mix(in srgb, {season.accent} 50%, transparent);color:{season.accent}"
 					><img src={seasonal.src(season.emoji)} alt="" class="mr-1.5 inline h-4 w-4 align-[-0.15em]" />{season.tryLabel}</button
-				>
-			{/if}
-			{#if announce.current === RELEASE_ON}
-				<a
-					href="/channels?channel=sos"
-					onclick={openMonitoring}
-					class="bg-coral text-ink rounded-[var(--radius)] px-4 py-2 text-sm font-600 transition-[filter] hover:brightness-110"
-					>Open #sos</a
 				>
 			{/if}
 			<button

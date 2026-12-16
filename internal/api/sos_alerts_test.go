@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"io"
 	"log/slog"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -335,5 +336,41 @@ func seedCompanion(t *testing.T, st *store.Store, name string) {
 		HasName: true, Name: name, SignatureValid: true}}
 	if err := st.Record(store.Observation{Packet: p, RawHex: "00", ObserverID: "obs", ReceivedAt: time.Now()}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// After the #sos integration ends: health says so, every #sos change is 410,
+// the roster is off, and the guide's links go to the home page.
+func TestSOSRetired(t *testing.T) {
+	st, base, _, cleanup := mailEnv(t)
+	defer cleanup()
+	st.SetEmergencyEnabled(true, 0, time.Now())
+	was := store.SOSRetireAt
+	store.SOSRetireAt = time.Now().Add(-time.Minute)
+	defer func() { store.SOSRetireAt = was }()
+
+	owner, anon := newClient(t, base), newClient(t, base)
+	owner.do("POST", "/api/auth/register",
+		map[string]string{"email": "owner@example.com", "password": "hunter2hunter2"}, false)
+	if _, h := anon.do("GET", "/api/health", nil, false); h["emergency"] != nil || h["sosRetired"] != "1" {
+		t.Fatalf("health = %v", h)
+	}
+	if _, b := anon.do("GET", "/api/channels/sos", nil, false); b["enabled"] != false || b["retired"] != true {
+		t.Fatalf("roster = %v", b)
+	}
+	type m = map[string]any
+	for _, c := range []struct{ method, path string }{
+		{"PUT", "/api/account/sos-alerts"}, {"PUT", "/api/account/sos-monitor"},
+		{"POST", "/api/admin/emergency"}, {"POST", "/api/admin/sos/resolve"},
+	} {
+		if r, b := owner.do(c.method, c.path, m{"enabled": true, "sender": "x"}, true); r.StatusCode != 410 {
+			t.Errorf("%s %s = %d %v, want 410", c.method, c.path, r.StatusCode, b)
+		}
+	}
+	h := (&Server{webDir: t.TempDir()}).crawlRules(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	for path, want := range map[string]string{"/sos": "/", "/m/sos": "/m", "/mayday": "/", "/survey": "/", "/m/survey": "/m", "/sos.html": "/"} {
+		if rr := previewRequest(h, "GET", path); rr.Code != 302 || rr.Header().Get("Location") != want {
+			t.Errorf("%s = %d → %q, want 302 → %q", path, rr.Code, rr.Header().Get("Location"), want)
+		}
 	}
 }

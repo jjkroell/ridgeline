@@ -175,6 +175,9 @@ func (s *Store) RemoveChannel(name string) error {
 
 // RestoreChannel puts a removed channel back on the confirmed list as it was.
 func (s *Store) RestoreChannel(name string) error {
+	if name == SOSChannel && SOSRetired(time.Now()) {
+		return ErrChannelNotRemovable
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r, err := s.db.Exec(`UPDATE channel_candidates SET status = ? WHERE name = ? AND status = ?`,
@@ -203,8 +206,19 @@ func (s *Store) RestoreChannel(name string) error {
 }
 
 // RemovedChannels returns the channels an admin has removed.
+// #sos, removed for good when its integration ended (RetireSOS), isn't listed.
 func (s *Store) RemovedChannels() ([]ChannelCandidate, error) {
-	return s.channelsWithStatus(ChannelRemoved)
+	all, err := s.channelsWithStatus(ChannelRemoved)
+	if err != nil {
+		return nil, err
+	}
+	out := all[:0]
+	for _, c := range all {
+		if c.Name != SOSChannel {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }
 
 func (s *Store) channelRemoved(name string) bool {

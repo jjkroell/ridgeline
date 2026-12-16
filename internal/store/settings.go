@@ -57,12 +57,16 @@ func (s *Store) loadSeason() error {
 // permanent channel. Off unless an admin turns it on; switched off, the code
 // and every stored setting stay, and nothing on the channel triggers anything.
 // In memory, so ingest and /api/health check it without the database.
+// From SOSRetireAt it is false for good.
 func (s *Store) EmergencyEnabled() bool {
-	return s.emergency.Load()
+	return s.emergency.Load() && !SOSRetired(time.Now())
 }
 
 // SetEmergencyEnabled records the admin's choice; see EmergencyEnabled.
 func (s *Store) SetEmergencyEnabled(on bool, userID int64, now time.Time) error {
+	if SOSRetired(now) {
+		return ErrSOSRetired
+	}
 	v := "off"
 	if on {
 		v = "on"

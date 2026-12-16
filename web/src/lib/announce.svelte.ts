@@ -8,23 +8,21 @@ import { isSearchCrawler } from './crawler';
 // season() — so a new season needs no bump.
 const STORAGE_KEY = 'ridgeline-announce-seen';
 const SEASON_KEY = 'ridgeline-announce-season-seen';
-// Which note is current follows the admin's emergency-channel switch: off,
-// "Ridgeline no longer monitors #sos"; on, "#sos is back". Turning it on
-// shows the on note to everyone once. (#sos was #mayday, never switched on,
-// from v0.24.88 until the survey brought #sos back.)
-export const RELEASE_OFF = '2026-11-sos-off';
-export const RELEASE_ON = '2026-12-sos-on';
+// The current note: Ridgeline's #sos integration ends on 31 January 2027
+// (posted 16 December 2026). Once it has ended the note drops its #sos items
+// (AnnouncementModal) but keeps this id, so nobody is shown it again.
+// Earlier: '2026-11-sos-off' / '2026-12-sos-on' followed the emergency switch.
+export const RELEASE = '2026-12-sos-ending';
 
 class Announce {
 	open = $state(false);
-	/** The release note in force (RELEASE_OFF / RELEASE_ON); set by init. */
-	current = $state(RELEASE_OFF);
+	/** The release note in force (RELEASE). */
+	current = $state(RELEASE);
 	#season = '';
 
-	/** Called once /api/health has answered (with the emergency switch): opens
-	 *  the modal if this release hasn't been seen. */
-	init(emergency: boolean) {
-		this.current = emergency ? RELEASE_ON : RELEASE_OFF;
+	/** Called once /api/health has answered: opens the modal if this release
+	 *  hasn't been seen. */
+	init() {
 		if (isSearchCrawler()) return;
 		let seen = '';
 		try {

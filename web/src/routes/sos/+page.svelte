@@ -4,6 +4,12 @@
 	import Seo from '$lib/components/Seo.svelte';
 	import { sos } from '$lib/sos.svelte';
 	import { env } from '$lib/env.svelte';
+	import { goto } from '$app/navigation';
+	// The #sos integration has ended (31 Jan 2027): the server sends /sos to the
+	// home page; this catches a visit from inside the app.
+	$effect(() => {
+		if (env.sosRetired) goto('/', { replaceState: true });
+	});
 	// The guide shows only while an admin has the emergency integration on;
 	// off, the page (old /sos links land here) says so instead.
 </script>

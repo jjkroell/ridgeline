@@ -33,7 +33,11 @@ const SOSChannel = "sos"
 // RegisterSOSChannel adds #sos to the decoder's channel set. Idempotent;
 // called at startup before ingest so live #sos messages decrypt from the first
 // packet, on a database where discovery has never confirmed the name too.
+// From SOSRetireAt it does nothing (see RetireSOS).
 func RegisterSOSChannel() {
+	if SOSRetired(time.Now()) {
+		return
+	}
 	meshcore.RegisterChannel(SOSChannel, meshcore.DeriveHashtagKey(SOSChannel))
 }
 

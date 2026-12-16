@@ -782,6 +782,8 @@ export interface SOSMonitor {
 export interface SOSRoster {
   /** The admin's emergency-channel switch; false = everything below is empty. */
   enabled?: boolean;
+  /** Ridgeline's #sos integration has ended for good (31 Jan 2027). */
+  retired?: boolean;
   channel: string;
   monitors: SOSMonitor[];
   /** When the newest #sos message with an emergency word was heard ("" if none in 12 h). */

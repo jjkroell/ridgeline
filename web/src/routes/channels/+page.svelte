@@ -297,7 +297,9 @@
 	<PageHeader
 	eyebrow="Decrypted Traffic"
 	title="Channels"
-	intro="Messages on the MeshCore public and hashtag channels across Vancouver Island and the Lower Mainland, including #sos, the mesh&#39;s permanent emergency channel."
+	intro={channels.emergency
+		? 'Messages on the MeshCore public and hashtag channels across Vancouver Island and the Lower Mainland, including #sos, the mesh’s permanent emergency channel.'
+		: 'Messages on the MeshCore public and hashtag channels across Vancouver Island and the Lower Mainland.'}
 >
 		<div class="font-mono text-fg-dim text-xs">
 			<span class="text-signal tnum">{channels.list.length}</span>

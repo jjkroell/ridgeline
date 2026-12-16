@@ -35,7 +35,7 @@ func (s *Server) channelsSOS(w http.ResponseWriter, _ *http.Request) {
 	// Switched off by an admin: the channel name only, nothing to show.
 	if !s.store.EmergencyEnabled() {
 		writeJSON(w, map[string]any{
-			"enabled": false, "channel": "#" + store.SOSChannel,
+			"enabled": false, "retired": store.SOSRetired(time.Now()), "channel": "#" + store.SOSChannel,
 			"monitors": []store.SOSMonitor{}, "lastAlert": "", "alerts": nil, "clearedAt": "",
 		})
 		return
@@ -53,6 +53,9 @@ func (s *Server) channelsSOS(w http.ResponseWriter, _ *http.Request) {
 // adminResolveSOS clears the map ring on a #sos sender's node for everyone,
 // e.g. once they're safe. A new alert from them rings again.
 func (s *Server) adminResolveSOS(w http.ResponseWriter, r *http.Request, actor store.User) {
+	if s.sosEnded(w) {
+		return
+	}
 	var req struct {
 		Sender string `json:"sender"`
 	}
@@ -118,6 +121,9 @@ func (s *Server) adminChangeChannel(
 // adminSetEmergency turns the emergency-channel integration (store.SOSChannel)
 // on or off for everyone; see store.EmergencyEnabled.
 func (s *Server) adminSetEmergency(w http.ResponseWriter, r *http.Request, actor store.User) {
+	if s.sosEnded(w) {
+		return
+	}
 	var req struct {
 		Enabled *bool `json:"enabled"`
 	}

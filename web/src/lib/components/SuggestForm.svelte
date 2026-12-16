@@ -50,8 +50,8 @@
 {#if !auth.ready}
 	<p class="text-fg-faint text-sm">Loading…</p>
 {:else if !auth.user}
+	<div class="mb-4">{@render githubLink()}</div>
 	<AccountGate {mobile} why="Suggestions come from members, so we can let you know what happens to yours." />
-	{@render githubLink()}
 {:else if sent}
 	<div class="border-signal/40 bg-signal/10 rounded-[var(--radius)] border px-4 py-3">
 		<p class="text-signal text-sm font-600">Thanks, your suggestion is with the admins.</p>
@@ -63,6 +63,7 @@
 	</div>
 {:else}
 	<form onsubmit={submit} class="flex flex-col gap-4" novalidate>
+		{@render githubLink()}
 		<label class="block">
 			<span class="label normal-case text-fg-dim mb-1.5 flex items-baseline justify-between">
 				<span>Title</span><span class="text-fg-faint tnum">{title.length} / {TITLE_MAX}</span>
@@ -96,12 +97,11 @@
 			The admins read every suggestion first. GitHub is public, so only the title, the description,
 			the page and (if ticked) your display name go there, never your email.
 		</p>
-		{@render githubLink()}
 	</form>
 {/if}
 
 {#snippet githubLink()}
-	<p class="text-fg-faint mt-4 text-xs leading-relaxed">
+	<p class="text-fg-faint text-xs leading-relaxed">
 		Already on GitHub?
 		<a href={GITHUB_NEW_ISSUE} target="_blank" rel="noopener noreferrer" class="text-signal hover:underline">Open an issue directly</a>
 		instead. It’s public as soon as you post it.

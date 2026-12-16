@@ -41,6 +41,8 @@
 		}
 	}
 
+	const GITHUB_NEW_ISSUE = 'https://github.com/jjkroell/ridgeline/issues/new';
+
 	const field =
 		'border-line bg-ink-2 text-fg focus:border-signal w-full rounded-[var(--radius)] border px-3 py-2 text-sm outline-none';
 </script>
@@ -48,6 +50,7 @@
 {#if !auth.ready}
 	<p class="text-fg-faint text-sm">Loading…</p>
 {:else if !auth.user}
+	<div class="mb-4">{@render githubLink()}</div>
 	<AccountGate {mobile} why="Suggestions come from members, so we can let you know what happens to yours." />
 {:else if sent}
 	<div class="border-signal/40 bg-signal/10 rounded-[var(--radius)] border px-4 py-3">
@@ -60,6 +63,7 @@
 	</div>
 {:else}
 	<form onsubmit={submit} class="flex flex-col gap-4" novalidate>
+		{@render githubLink()}
 		<label class="block">
 			<span class="label normal-case text-fg-dim mb-1.5 flex items-baseline justify-between">
 				<span>Title</span><span class="text-fg-faint tnum">{title.length} / {TITLE_MAX}</span>
@@ -95,3 +99,11 @@
 		</p>
 	</form>
 {/if}
+
+{#snippet githubLink()}
+	<p class="text-fg-faint text-xs leading-relaxed">
+		Already on GitHub?
+		<a href={GITHUB_NEW_ISSUE} target="_blank" rel="noopener noreferrer" class="text-signal hover:underline">Open an issue directly</a>
+		instead. It’s public as soon as you post it.
+	</p>
+{/snippet}

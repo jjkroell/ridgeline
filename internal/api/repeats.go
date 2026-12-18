@@ -146,10 +146,14 @@ func (s *Server) adminSetNotice(w http.ResponseWriter, r *http.Request, actor st
 		return
 	}
 	pk := strings.ToUpper(req.PubKey)
+	prev, had := s.store.NodeNoticeFor(pk)
 	if !*req.On {
 		if err := s.store.ClearNodeNotice(pk); err != nil {
 			s.fail(w, err)
 			return
+		}
+		if had {
+			s.notifyOwnerOfNotice(pk, false, s.pickRepeat(s.nodeRepeats(pk), prev.Hash))
 		}
 		writeJSON(w, map[string]bool{"on": false})
 		return
@@ -169,6 +173,9 @@ func (s *Server) adminSetNotice(w http.ResponseWriter, r *http.Request, actor st
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	if !had {
+		s.notifyOwnerOfNotice(pk, true, s.pickRepeat(s.nodeRepeats(pk), n.Hash))
 	}
 	writeJSON(w, n)
 }

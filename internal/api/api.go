@@ -106,6 +106,8 @@ type Server struct {
 	// so without these one account could flood an owner's inbox.
 	noteLimiter     *rateLimiter
 	noteMailLimiter *rateLimiter
+	// noticeMailLimiter bounds map-notice emails per node owner (notice_mail.go).
+	noticeMailLimiter *rateLimiter
 	// sosMail batches #sos alert emails (see sos_alerts.go).
 	sosMail sosNotifier
 	// shareLimiter bounds share grants per owner: sharing by email answers
@@ -180,6 +182,7 @@ func New(st *store.Store, log *slog.Logger, version, webDir string) *Server {
 		// 10 min per owner; past that the note still posts, it just isn't mailed.
 		noteLimiter:     newRateLimiter(1.0/30, 10),
 		noteMailLimiter: newRateLimiter(1.0/600, 3),
+		noticeMailLimiter: newRateLimiter(1.0/600, 4), // on+off twice, then 1 per 10 min
 		shareLimiter:    newRateLimiter(1.0/60, 10), // ~10 then 1/min per owner
 		sosMail:         sosNotifier{coalesce: sosAlertCoalesce, minGap: sosAlertMinGap},
 	}

@@ -3,7 +3,12 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/jjkroell/ridgeline/internal/meshcore"
+	"github.com/jjkroell/ridgeline/internal/store"
 )
 
 func getNotices(t *testing.T, base string) []map[string]any {
@@ -117,5 +122,70 @@ func TestNoticeHidePerUser(t *testing.T) {
 	admin.do("POST", "/api/admin/notices", map[string]any{"pubkey": node, "on": false}, true)
 	if h := hidden(member); len(h) != 0 {
 		t.Fatalf("hide survived the marker being taken off: %v", h)
+	}
+}
+
+// The verified owner of a marked node is emailed when the marker goes on and
+// again when it comes off; re-saving an existing marker sends nothing, and an
+// unclaimed node emails nobody.
+func TestNodeNoticeEmailsOwner(t *testing.T) {
+	st, base, fm, cleanup := mailEnv(t)
+	defer cleanup()
+
+	pkt, err := meshcore.DecodeHex(claimAdvertHex)
+	if err != nil || pkt.Advert == nil {
+		t.Fatalf("decode advert: %v", err)
+	}
+	node := pkt.Advert.PublicKey
+	if err := st.Record(store.Observation{Packet: pkt, RawHex: claimAdvertHex, ReceivedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	admin := newClient(t, base)
+	admin.do("POST", "/api/auth/register", map[string]string{"email": "admin@example.com", "password": "hunter2hunter2"}, false)
+	adminUser, _, _ := st.GetUserByEmail("admin@example.com")
+	st.MarkEmailVerified(adminUser.ID)
+	admin.do("POST", "/api/auth/login", map[string]string{"email": "admin@example.com", "password": "hunter2hunter2"}, false)
+
+	set := func(on bool) {
+		t.Helper()
+		if resp, b := admin.do("POST", "/api/admin/notices", map[string]any{"pubkey": node, "on": on}, true); resp.StatusCode != 200 {
+			t.Fatalf("set %v: %d %v", on, resp.StatusCode, b)
+		}
+	}
+	wait := func(n int) []sentMail {
+		t.Helper()
+		for i := 0; i < 50 && len(fm.ofKind("node-notice")) < n; i++ {
+			time.Sleep(10 * time.Millisecond)
+		}
+		return fm.ofKind("node-notice")
+	}
+
+	// Unclaimed: nobody to tell.
+	set(true)
+	set(false)
+	if got := wait(1); len(got) != 0 {
+		t.Fatalf("unclaimed node emailed: %+v", got)
+	}
+
+	owner, err := st.CreateUser("owner@example.com", "x", "Owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.MarkEmailVerified(owner.ID)
+	if _, err := st.CreateVerifiedClaim(node, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	set(true)
+	set(true) // re-saved: no second email
+	got := wait(1)
+	if len(got) != 1 || got[0].to != "owner@example.com" || !strings.Contains(got[0].subject, "keeps sending the same advert") ||
+		!strings.Contains(got[0].text, "/nodes/"+node) {
+		t.Fatalf("on email: %+v", got)
+	}
+	set(false)
+	got = wait(2)
+	if len(got) != 2 || !strings.Contains(got[1].subject, "marker is off") || !strings.Contains(got[1].text, "looks fixed") {
+		t.Fatalf("off email: %+v", got)
 	}
 }

@@ -8,7 +8,7 @@
 
 	let { all = false, compact = false }: { all?: boolean; compact?: boolean } = $props();
 
-	const chips = $derived(nodeNotices.list.filter((n) => all || n.latitude == null || n.longitude == null));
+	const chips = $derived(nodeNotices.visible.filter((n) => all || n.latitude == null || n.longitude == null));
 </script>
 
 {#if chips.length}

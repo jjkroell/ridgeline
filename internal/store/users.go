@@ -353,6 +353,7 @@ func (s *Store) SetUserBlocked(id int64, blocked bool) error {
 // pragma state).
 func (s *Store) DeleteUser(id int64) error {
 	s.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
+	s.db.Exec(`DELETE FROM node_notice_hides WHERE user_id = ?`, id)
 	if _, err := s.db.Exec(`DELETE FROM users WHERE id = ?`, id); err != nil {
 		return err
 	}

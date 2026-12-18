@@ -9,10 +9,20 @@
 	import { notices as noticesApi } from '$lib/api';
 	import { auth } from '$lib/auth.svelte';
 	import { ago } from '$lib/format';
+	import { copyText } from '$lib/mobile/context-menu.svelte';
+
+	// Load this account's hidden markers whenever who is signed in changes
+	// (this component is always mounted, so it's the one place that sees it).
+	$effect(() => {
+		void auth.user?.id;
+		nodeNotices.loadHides();
+	});
 
 	const n = $derived(nodeNotices.open);
 	const r = $derived(n?.repeat);
 	const mobile = $derived(typeof location !== 'undefined' && location.pathname.startsWith('/m/'));
+	const mine = $derived(!!n && auth.ownsNode(n.publicKey));
+	const nodeUrl = $derived(n && typeof location !== 'undefined' ? `${location.origin}/nodes/${n.publicKey}` : '');
 
 	function spanH(): number {
 		if (!r) return 0;
@@ -28,6 +38,20 @@
 
 	let busy = $state(false);
 	let err = $state('');
+	async function hide() {
+		if (!n) return;
+		busy = true;
+		err = '';
+		try {
+			await nodeNotices.setHidden(n.publicKey, true);
+			nodeNotices.close();
+		} catch (e) {
+			err = String((e as Error).message ?? e);
+		} finally {
+			busy = false;
+		}
+	}
+
 	async function takeOff() {
 		if (!n) return;
 		busy = true;
@@ -58,6 +82,11 @@
 		</div>
 
 		<div class="text-fg-dim min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5 text-sm">
+			{#if mine}
+				<p class="rounded-[var(--radius)] border px-3 py-2 text-xs" style="border-color:#ff9f0a66;background:#ff9f0a14">
+					<span class="text-fg font-600">This is your node.</span> The checks below are where to start.
+				</p>
+			{/if}
 			{#if r}
 				<p>
 					This {n.role === 'Repeater' ? 'repeater' : 'node'} has sent the exact same advert
@@ -96,8 +125,24 @@
 					</p>
 				</div>
 
+				{#if !mine}
+					<div>
+						<h3 class="text-fg mb-1 text-xs font-700 tracking-wide uppercase" data-caps>Know who runs it?</h3>
+						<p>
+							Please get in touch with them and let them know. They may have no idea: from their end the node can
+							look fine, and it may be hard to reach. Send them the link to this node's page, which shows the
+							details and what to check.
+							<button
+								type="button"
+								onclick={() => copyText(nodeUrl, 'Link')}
+								class="text-signal hover:underline">Copy the link</button
+							>
+						</p>
+					</div>
+				{/if}
+
 				<div>
-					<h3 class="text-fg mb-1 text-xs font-700 tracking-wide uppercase" data-caps>If this is your node</h3>
+					<h3 class="text-fg mb-1 text-xs font-700 tracking-wide uppercase" data-caps>{mine ? 'What to check' : 'If this is your node'}</h3>
 					<ul class="list-disc space-y-0.5 pl-5">
 						{#if r.clockUnset}
 							<li>Check the power first: battery voltage, the solar panel and charger, and connections. A battery that sags when the radio transmits can reset the board every time.</li>
@@ -124,7 +169,10 @@
 					An admin will take this marker off once that's confirmed.
 				</p>
 			{/if}
-			<p class="text-fg-faint text-xs">Marker added {ago(n.setAt)} ago by a Ridgeline admin.</p>
+			<p class="text-fg-faint text-xs">
+				Marker added {ago(n.setAt)} ago by a Ridgeline admin.
+				{#if !auth.user}<a href="/login" class="text-signal hover:underline">Sign in</a> to hide it on your maps.{/if}
+			</p>
 			{#if err}<p class="text-coral text-xs">{err}</p>{/if}
 		</div>
 
@@ -134,6 +182,15 @@
 				onclick={() => nodeNotices.close()}
 				class="bg-signal/15 text-signal border-signal/40 hover:bg-signal/25 rounded-[var(--radius)] border px-4 py-2 text-sm font-600">Open node page</a
 			>
+			{#if auth.user && !mine}
+				<button
+					onclick={hide}
+					disabled={busy}
+					title="Only on your maps, on any device you're signed in on. Show it again from the node's page."
+					class="border-line text-fg-dim hover:text-fg rounded-[var(--radius)] border px-3 py-2 text-xs font-600 disabled:opacity-50"
+					>Hide on my maps</button
+				>
+			{/if}
 			{#if auth.isAdmin}
 				<button
 					onclick={takeOff}

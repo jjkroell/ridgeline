@@ -1627,4 +1627,8 @@ export const notices = {
   /** Admin: put the marker on a node, or take it off. `name` only words the admin log. */
   set: (csrf: string, body: { pubkey: string; on: boolean; hash?: string; name?: string }) =>
     mutate<unknown>("/api/admin/notices", "POST", csrf, body),
+  /** Signed-in user: the markers they've hidden on their own maps. */
+  hidden: () => get<{ hidden: string[] }>("/api/account/notice-hides"),
+  setHidden: (csrf: string, pubkey: string, hidden: boolean) =>
+    mutate<unknown>("/api/account/notice-hides", "POST", csrf, { pubkey, hidden }),
 };

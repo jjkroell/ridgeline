@@ -52,7 +52,7 @@
 	$effect(() => sosRings?.update(sosSpots(located, sos.ringAlerts)));
 	// Admin notices on nodes (repeating adverts): ring + explanation modal.
 	let noticeRings = $state<NoticeRings | null>(null);
-	$effect(() => noticeRings?.update(nodeNotices.list));
+	$effect(() => noticeRings?.update(nodeNotices.visible));
 	$effect(() => untrack(() => nodeNotices.watch()));
 	let webglOk = $state(true);
 	let fbBanner = $state(true); // WebGL-free banner open? (offsets the Map Control panel below it)

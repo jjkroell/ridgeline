@@ -70,3 +70,52 @@ func TestNodeNoticeSwitch(t *testing.T) {
 		t.Fatalf("admin log entries: %+v", entries)
 	}
 }
+
+// A signed-in user hides a marker on their own maps; it comes back when an
+// admin takes the marker off (and would show again if re-marked).
+func TestNoticeHidePerUser(t *testing.T) {
+	_, base, node, member, admin, cleanup := seedClaimedNode(t)
+	defer cleanup()
+	anon := newClient(t, base)
+
+	if resp, _ := member.do("POST", "/api/account/notice-hides", map[string]any{"pubkey": node, "hidden": true}, true); resp.StatusCode != 404 {
+		t.Fatalf("hide unmarked node: %d, want 404", resp.StatusCode)
+	}
+	admin.do("POST", "/api/admin/notices", map[string]any{"pubkey": node, "on": true}, true)
+
+	if resp, _ := anon.do("POST", "/api/account/notice-hides", map[string]any{"pubkey": node, "hidden": true}, false); resp.StatusCode != 401 {
+		t.Fatalf("anon hide: %d, want 401", resp.StatusCode)
+	}
+	if resp, _ := member.do("POST", "/api/account/notice-hides", map[string]any{"pubkey": node, "hidden": true}, false); resp.StatusCode != 403 {
+		t.Fatalf("hide without CSRF: %d, want 403", resp.StatusCode)
+	}
+	if resp, _ := member.do("POST", "/api/account/notice-hides", map[string]any{"pubkey": node, "hidden": true}, true); resp.StatusCode != 200 {
+		t.Fatalf("hide: %d", resp.StatusCode)
+	}
+	hidden := func(c *authTestClient) []any {
+		_, b := c.do("GET", "/api/account/notice-hides", nil, false)
+		h, _ := b["hidden"].([]any)
+		return h
+	}
+	if h := hidden(member); len(h) != 1 || h[0] != node {
+		t.Fatalf("member hides: %v", h)
+	}
+	if h := hidden(admin); len(h) != 0 {
+		t.Fatalf("hide leaked to another account: %v", h)
+	}
+	// Still on the public list: hiding is per user, filtered in the browser.
+	if got := getNotices(t, base); len(got) != 1 {
+		t.Fatalf("public notices: %v", got)
+	}
+	// Show again.
+	member.do("POST", "/api/account/notice-hides", map[string]any{"pubkey": node, "hidden": false}, true)
+	if h := hidden(member); len(h) != 0 {
+		t.Fatalf("after unhide: %v", h)
+	}
+	// Hide, then the admin takes the marker off: the hide goes too.
+	member.do("POST", "/api/account/notice-hides", map[string]any{"pubkey": node, "hidden": true}, true)
+	admin.do("POST", "/api/admin/notices", map[string]any{"pubkey": node, "on": false}, true)
+	if h := hidden(member); len(h) != 0 {
+		t.Fatalf("hide survived the marker being taken off: %v", h)
+	}
+}

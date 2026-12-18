@@ -24,6 +24,7 @@
 	import NodeAdmin from './NodeAdmin.svelte';
 	import ScrubReadout from './ScrubReadout.svelte';
 	import { scrub } from '$lib/scrub';
+	import { nodeNotices } from '$lib/node-notices.svelte';
 
 	interface Props {
 		pubkey: string;
@@ -511,6 +512,12 @@
 				{/if}
 				First heard {ago(r.firstSeen)} ago, by {r.observers.length} receiver{r.observers.length === 1 ? '' : 's'}.
 			</div>
+			{#if nodeNotices.isHidden(pubkey)}
+				<div class="text-fg-faint mt-1.5 text-xs">
+					You've hidden this node's marker on your maps.
+					<button type="button" onclick={() => nodeNotices.setHidden(pubkey, false)} class="text-signal hover:underline">Show it again</button>
+				</div>
+			{/if}
 		</div>
 	{/each}
 

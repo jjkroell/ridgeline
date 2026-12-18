@@ -67,6 +67,10 @@ func (s *Store) ClearNodeNotice(pubkey string) error {
 	if _, err := s.db.Exec(`DELETE FROM node_notices WHERE pubkey = ?`, pubkey); err != nil {
 		return err
 	}
+	// Everyone's "hide" went with it: if the node is marked again, it shows.
+	if _, err := s.db.Exec(`DELETE FROM node_notice_hides WHERE pubkey = ?`, pubkey); err != nil {
+		return err
+	}
 	s.noticeMu.Lock()
 	delete(s.notices, pubkey)
 	s.noticeMu.Unlock()
@@ -95,4 +99,35 @@ func (s *Store) loadNodeNotices() error {
 	s.notices = m
 	s.noticeMu.Unlock()
 	return nil
+}
+
+// HiddenNotices returns the nodes whose map notice this user has hidden.
+func (s *Store) HiddenNotices(userID int64) ([]string, error) {
+	rows, err := s.db.Query(`SELECT pubkey FROM node_notice_hides WHERE user_id = ? ORDER BY pubkey`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var pk string
+		if err := rows.Scan(&pk); err != nil {
+			return nil, err
+		}
+		out = append(out, pk)
+	}
+	return out, rows.Err()
+}
+
+// SetNoticeHidden hides (or shows again) a node's map notice for one user.
+func (s *Store) SetNoticeHidden(userID int64, pubkey string, hidden bool, now time.Time) error {
+	pubkey = strings.ToUpper(pubkey)
+	if !hidden {
+		_, err := s.db.Exec(`DELETE FROM node_notice_hides WHERE user_id = ? AND pubkey = ?`, userID, pubkey)
+		return err
+	}
+	_, err := s.db.Exec(`INSERT INTO node_notice_hides (user_id, pubkey, hidden_at) VALUES (?,?,?)
+		ON CONFLICT(user_id, pubkey) DO UPDATE SET hidden_at = excluded.hidden_at`,
+		userID, pubkey, now.UTC().Format(time.RFC3339))
+	return err
 }

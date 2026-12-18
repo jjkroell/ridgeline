@@ -185,3 +185,36 @@ func isHexKey(v string) bool {
 	}
 	return true
 }
+
+// noticeHides is GET /api/account/notice-hides: the nodes whose map notice the
+// signed-in user has hidden on their own maps.
+func (s *Server) noticeHides(w http.ResponseWriter, _ *http.Request, u store.User) {
+	list, err := s.store.HiddenNotices(u.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, map[string][]string{"hidden": list})
+}
+
+// setNoticeHide is POST /api/account/notice-hides {pubkey, hidden}. Only a node
+// that has a notice can be hidden, so the table can't be filled with keys.
+func (s *Server) setNoticeHide(w http.ResponseWriter, r *http.Request, u store.User) {
+	var req struct {
+		PubKey string `json:"pubkey"`
+		Hidden *bool  `json:"hidden"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Hidden == nil || !isHexKey(req.PubKey) {
+		writeErr(w, http.StatusBadRequest, "bad request body")
+		return
+	}
+	if _, ok := s.store.NodeNoticeFor(req.PubKey); *req.Hidden && !ok {
+		writeErr(w, http.StatusNotFound, "no marker on that node")
+		return
+	}
+	if err := s.store.SetNoticeHidden(u.ID, req.PubKey, *req.Hidden, time.Now()); err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"hidden": *req.Hidden})
+}

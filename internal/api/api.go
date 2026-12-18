@@ -200,6 +200,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/nodes", s.nodes)
 	mux.HandleFunc("GET /api/nodes/{pubkey}", s.nodeDetail)
 	mux.HandleFunc("GET /api/notices", s.notices)
+	mux.HandleFunc("GET /api/account/notice-hides", s.requireUser(s.noticeHides))
+	mux.HandleFunc("POST /api/account/notice-hides", s.requireUser(s.setNoticeHide))
 	mux.HandleFunc("GET /api/nodes/{pubkey}/history", s.nodeHistory)
 	mux.HandleFunc("GET /api/nodes/{pubkey}/observers", s.nodeObservers)
 	mux.HandleFunc("GET /api/nodes/{pubkey}/heatmap", s.nodeHeatmap)

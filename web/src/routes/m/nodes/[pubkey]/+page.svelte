@@ -18,6 +18,7 @@
 	import { hasWebGL } from '$lib/webgl';
 	import LeafletInset from '$lib/components/LeafletInset.svelte';
 	import NodeAdmin from '$lib/components/NodeAdmin.svelte';
+	import { nodeNotices } from '$lib/node-notices.svelte';
 	import ObserverBadge from '$lib/components/ObserverBadge.svelte';
 	import PayloadTag from '$lib/components/PayloadTag.svelte';
 	import LiveGroupModal from '$lib/components/LiveGroupModal.svelte';
@@ -298,6 +299,12 @@
 						Every copy is byte-for-byte identical. Repeaters drop them as duplicates, but each still uses airtime.
 					{/if}
 				</div>
+				{#if nodeNotices.isHidden(pubkey)}
+					<div class="text-fg-faint mt-1.5 text-xs">
+						You've hidden its marker on your maps.
+						<button type="button" onclick={() => nodeNotices.setHidden(pubkey, false)} class="text-signal">Show it again</button>
+					</div>
+				{/if}
 			</div>
 		{/each}
 

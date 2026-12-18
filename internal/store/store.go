@@ -301,6 +301,14 @@ CREATE TABLE IF NOT EXISTS node_notices (
 	set_at  TEXT NOT NULL,
 	user_id INTEGER NOT NULL DEFAULT 0
 );
+-- A signed-in user who hid a node's map notice on their own maps. Cleared for
+-- the node when an admin takes the notice off, so a later notice shows again.
+CREATE TABLE IF NOT EXISTS node_notice_hides (
+	user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	pubkey    TEXT NOT NULL,
+	hidden_at TEXT NOT NULL,
+	PRIMARY KEY (user_id, pubkey)
+);
 -- Survey answers (api/survey.go): one row per submission, the answers as the
 -- server's own normalised JSON. user_id is 0 for a visitor who wasn't signed in.
 CREATE TABLE IF NOT EXISTS survey_responses (

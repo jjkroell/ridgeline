@@ -32,10 +32,39 @@ func (s *Server) adminRepeats(w http.ResponseWriter, _ *http.Request, _ store.Us
 			rep.EvaluatedAt = at.UTC().Format(time.RFC3339)
 		}
 		if list != nil {
-			rep.Repeats = s.nameRepeatObservers(list)
+			rep.Repeats = s.matchRepeatKeys(s.nameRepeatObservers(list))
 		}
 	}
 	writeJSON(w, rep)
+}
+
+// matchRepeatKeys names the nodes a direct message's one-byte source and
+// destination hashes could be (admin only: a byte matches 1 in 256 keys, so
+// this is a shortlist, not an identification).
+func (s *Server) matchRepeatKeys(list []analytics.Repeat) []analytics.Repeat {
+	cache := map[string][]analytics.KeyMatch{}
+	look := func(prefix string) []analytics.KeyMatch {
+		if prefix == "" {
+			return nil
+		}
+		if m, ok := cache[prefix]; ok {
+			return m
+		}
+		rows, err := s.store.NodesByKeyPrefix(prefix, 8)
+		var out []analytics.KeyMatch
+		if err == nil {
+			for _, r := range rows {
+				out = append(out, analytics.KeyMatch{PublicKey: r.PublicKey, Name: r.Name, Role: r.Role, LastSeen: r.LastSeen})
+			}
+		}
+		cache[prefix] = out
+		return out
+	}
+	for i := range list {
+		list[i].SourceNodes = look(list[i].SourceHash)
+		list[i].DestNodes = look(list[i].DestHash)
+	}
+	return list
 }
 
 // nodeRepeats is the node page's view: this node's own adverts that are being

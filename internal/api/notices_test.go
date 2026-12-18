@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jjkroell/ridgeline/internal/analytics"
 	"github.com/jjkroell/ridgeline/internal/meshcore"
 	"github.com/jjkroell/ridgeline/internal/store"
 )
@@ -187,5 +188,24 @@ func TestNodeNoticeEmailsOwner(t *testing.T) {
 	got = wait(2)
 	if len(got) != 2 || !strings.Contains(got[1].subject, "marker is off") || !strings.Contains(got[1].text, "looks fixed") {
 		t.Fatalf("off email: %+v", got)
+	}
+}
+
+// A direct message's one-byte hashes name the known nodes they could be.
+func TestMatchRepeatKeys(t *testing.T) {
+	st, _, _, cleanup := mailEnv(t)
+	defer cleanup()
+	pkt, _ := meshcore.DecodeHex(claimAdvertHex)
+	if err := st.Record(store.Observation{Packet: pkt, RawHex: claimAdvertHex, ReceivedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{store: st}
+	key := strings.ToUpper(pkt.Advert.PublicKey)
+	got := srv.matchRepeatKeys([]analytics.Repeat{{SourceHash: key[:2], DestHash: "00"}})
+	if len(got[0].SourceNodes) != 1 || got[0].SourceNodes[0].PublicKey != key || got[0].SourceNodes[0].Name == "" {
+		t.Fatalf("source matches: %+v", got[0].SourceNodes)
+	}
+	if len(got[0].DestNodes) != 0 {
+		t.Fatalf("dest matches: %+v", got[0].DestNodes)
 	}
 }

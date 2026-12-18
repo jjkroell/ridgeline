@@ -144,10 +144,40 @@ type Repeat struct {
 	SourceHash string `json:"sourceHash,omitempty"`
 	DestHash   string `json:"destHash,omitempty"`
 
+	// PeriodSec: the packet keeps to a fixed schedule — every burst lands on a
+	// whole multiple of this many seconds after the one before (0 when it
+	// doesn't). MissedSlots counts the slots nobody heard, so an hourly sender
+	// heard 10 times in 23 h reads "hourly, 13 missed" rather than "every 2.3 h".
+	PeriodSec   int `json:"periodSec,omitempty"`
+	MissedSlots int `json:"missedSlots,omitempty"`
+	// AnswersHash (on an Ack) names the repeating message it acknowledges: the
+	// ack follows that message within seconds, burst after burst. AckHash is
+	// the reverse link on the message. The ack is then a symptom — the
+	// recipient re-acknowledging a message it has forgotten it already saw.
+	AnswersHash string `json:"answersHash,omitempty"`
+	AckHash     string `json:"ackHash,omitempty"`
+
 	Observers []RepeatObserver `json:"observers"`
+	// SourceNodes / DestNodes (filled by the admin API, not the tracker) are
+	// the known nodes whose key starts with SourceHash / DestHash.
+	SourceNodes []KeyMatch `json:"sourceNodes,omitempty"`
+	DestNodes   []KeyMatch `json:"destNodes,omitempty"`
+
+	// bursts: transmission start times across all observers (unix ms), for
+	// pairing acks with messages.
+	bursts []int64
 	// Claimed: the node has a verified owner on Ridgeline (filled by the API,
 	// not the tracker) — so turning its map marker on or off emails them.
 	Claimed bool `json:"claimed,omitempty"`
+}
+
+// KeyMatch is a known node whose public key starts with a packet's one-byte
+// source or destination hash.
+type KeyMatch struct {
+	PublicKey string `json:"pubkey"`
+	Name      string `json:"name,omitempty"`
+	Role      string `json:"role,omitempty"`
+	LastSeen  string `json:"lastSeen,omitempty"`
 }
 
 // RepeatObserver is one observer's view of a repeating packet.
@@ -283,6 +313,7 @@ func (t *RepeatTracker) Evaluate(now time.Time) {
 		}
 		out = append(out, r)
 	}
+	pairAcks(out)
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		if a.Active != b.Active {
@@ -347,6 +378,17 @@ func (t *RepeatTracker) judge(hash string, h *repeatHash, nowMs int64) Repeat {
 		r.IntervalSec = median(gaps)
 	}
 
+	// Bursts across all observers (one transmission heard by several), and
+	// whether they keep to a schedule.
+	for i, s := range h.s {
+		if i == 0 || s.at-h.s[i-1].at > gap {
+			r.bursts = append(r.bursts, s.at)
+		}
+	}
+	if p, missed, ok := schedule(r.bursts); ok {
+		r.PeriodSec, r.MissedSlots = int(p/1000), missed
+	}
+
 	// Returns across all observers, 10 minutes apart.
 	rg := repeatReturnGap.Milliseconds()
 	var prev int64
@@ -383,6 +425,105 @@ func (t *RepeatTracker) judge(hash string, h *repeatHash, nowMs int64) Repeat {
 		return r.Observers[i].ID < r.Observers[j].ID
 	})
 	return r
+}
+
+// schedule finds a fixed period in burst times: the longest period P (at least
+// repeatReturnGap) that puts at least 80% of the gaps, and 4 or more, on a whole
+// multiple of P. The longest, because P/2 fits whatever P fits. Gaps shorter
+// than repeatReturnGap are a retry within the same slot and are skipped.
+// Returns P (ms) and the slots between bursts that nobody heard.
+func schedule(bursts []int64) (period int64, missed int, ok bool) {
+	minGap := repeatReturnGap.Milliseconds()
+	var gaps []int64
+	for i := 1; i < len(bursts); i++ {
+		if g := bursts[i] - bursts[i-1]; g >= minGap {
+			gaps = append(gaps, g)
+		}
+	}
+	if len(gaps) < 4 {
+		return 0, 0, false
+	}
+	fits := func(g, p int64) (int64, bool) {
+		k := (g + p/2) / p
+		if k < 1 {
+			return 0, false
+		}
+		d := g - k*p
+		if d < 0 {
+			d = -d
+		}
+		tol := max(int64(60_000), g/50) // a minute, or 2% of a long gap
+		return k, d <= tol
+	}
+	bestFit := 0
+	for _, g := range gaps {
+		for div := int64(1); div <= 6; div++ {
+			p := g / div
+			if p < minGap {
+				break
+			}
+			// Refine to the average slot length over the gaps that fit.
+			var sumG, sumK int64
+			n := 0
+			for _, x := range gaps {
+				if k, f := fits(x, p); f {
+					sumG, sumK, n = sumG+x, sumK+k, n+1
+				}
+			}
+			if n == 0 {
+				continue
+			}
+			p = sumG / sumK
+			n, m := 0, 0
+			for _, x := range gaps {
+				if k, f := fits(x, p); f {
+					n, m = n+1, m+int(k-1)
+				}
+			}
+			if n > bestFit || (n == bestFit && p > period) {
+				bestFit, period, missed = n, p, m
+			}
+		}
+	}
+	if bestFit < 4 || bestFit*5 < len(gaps)*4 {
+		return 0, 0, false
+	}
+	return period, missed, true
+}
+
+// pairAcks links each repeating Ack to the repeating message it answers: in
+// most of the ack's bursts (3 or more, and 60%), that message was heard in the
+// 15 s before it. Both are re-sent together because the recipient, having
+// forgotten the message, takes each copy as new and acknowledges it again.
+func pairAcks(list []Repeat) {
+	const before, after = int64(15_000), int64(2_000)
+	for i := range list {
+		ack := &list[i]
+		if ack.PayloadType != "Ack" || len(ack.bursts) == 0 {
+			continue
+		}
+		best, bestN := -1, 0
+		for j := range list {
+			m := &list[j]
+			if j == i || m.PayloadType == "Ack" || m.PayloadType == "Advert" {
+				continue
+			}
+			n := 0
+			for _, b := range ack.bursts {
+				k := sort.Search(len(m.bursts), func(x int) bool { return m.bursts[x] >= b-before })
+				if k < len(m.bursts) && m.bursts[k] <= b+after {
+					n++
+				}
+			}
+			if n > bestN {
+				best, bestN = j, n
+			}
+		}
+		if best >= 0 && bestN >= 3 && bestN*5 >= len(ack.bursts)*3 {
+			ack.AnswersHash = list[best].Hash
+			list[best].AckHash = ack.Hash
+		}
+	}
 }
 
 // maxInWindow is the most entries of sorted ts inside any span of w.

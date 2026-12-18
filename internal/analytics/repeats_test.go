@@ -145,3 +145,53 @@ func TestRepeatTrackerClockSet(t *testing.T) {
 		t.Fatalf("got %+v", list)
 	}
 }
+
+// The AF → 0B case (Dec 2026): a direct message re-sent on an hourly timer that
+// observers hear only some hours of, each copy acknowledged again a second
+// later. The schedule reads "hourly, N missed" and the ack is paired with it.
+func TestRepeatTrackerScheduleAndAckPair(t *testing.T) {
+	tr := NewRepeatTracker()
+	msg := &meshcore.Packet{MessageHash: "4E8312B4", PayloadType: meshcore.PayloadTextMessage,
+		TextMessage: &meshcore.DirectMessage{SourceHash: "AF", DestinationHash: "0B"}}
+	ack := &meshcore.Packet{MessageHash: "00D0EA29", PayloadType: meshcore.PayloadAck}
+	other := &meshcore.Packet{MessageHash: "F6353182", PayloadType: meshcore.PayloadTextMessage,
+		TextMessage: &meshcore.DirectMessage{SourceHash: "AF", DestinationHash: "0B"}}
+	// Heard in these hours of a 3602 s cycle (the rest missed), with a few
+	// seconds of jitter.
+	slots := []int{0, 1, 2, 3, 8, 9, 11, 19, 21, 22, 24}
+	jitter := []int{0, 3, -2, 1, 4, -1, 2, 0, -3, 5, 1}
+	var at time.Time
+	for i, k := range slots {
+		at = repeatT0.Add(time.Duration(k*3602+jitter[i]) * time.Second)
+		see(tr, msg, "g3", at)
+		see(tr, msg, "hawk", at)
+		see(tr, ack, "g3", at.Add(time.Second))
+		// Another message on its own schedule, never followed by the ack.
+		see(tr, other, "g3", at.Add(23*time.Minute))
+	}
+	tr.Evaluate(at.Add(time.Minute))
+	list, _, _ := tr.Repeats()
+	byHash := map[string]Repeat{}
+	for _, r := range list {
+		byHash[r.Hash] = r
+	}
+	m, a := byHash["4E8312B4"], byHash["00D0EA29"]
+	if m.PeriodSec < 3590 || m.PeriodSec > 3610 || m.MissedSlots != 14 {
+		t.Errorf("schedule: period %d missed %d", m.PeriodSec, m.MissedSlots)
+	}
+	if a.AnswersHash != "4E8312B4" || m.AckHash != "00D0EA29" || byHash["F6353182"].AckHash != "" {
+		t.Errorf("pairing: ack answers %q, msg ack %q, other ack %q", a.AnswersHash, m.AckHash, byHash["F6353182"].AckHash)
+	}
+}
+
+// Irregular returns have no schedule.
+func TestScheduleNeedsRegularGaps(t *testing.T) {
+	min := int64(60_000)
+	if _, _, ok := schedule([]int64{0, 17 * min, 61 * min, 85 * min, 160 * min, 171 * min, 250 * min}); ok {
+		t.Error("irregular gaps read as a schedule")
+	}
+	p, missed, ok := schedule([]int64{0, 90 * min, 180 * min, 360 * min, 450 * min, 540 * min})
+	if !ok || p != 90*min || missed != 1 {
+		t.Errorf("90-minute schedule: %d %d %v", p, missed, ok)
+	}
+}

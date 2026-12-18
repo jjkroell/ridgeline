@@ -1565,6 +1565,13 @@ export const adminEmailLog = {
 
 // ---- Repeating packets (identical bytes re-sent; see analytics.RepeatTracker) ----
 
+export interface KeyMatch {
+  pubkey: string;
+  name?: string;
+  role?: string;
+  lastSeen?: string;
+}
+
 export interface RepeatObserver {
   id: string;
   name?: string;
@@ -1599,6 +1606,17 @@ export interface Repeat {
   sourceHash?: string;
   destHash?: string;
   observers: RepeatObserver[];
+  /** Fixed schedule: every burst lands on a whole multiple of this. */
+  periodSec?: number;
+  /** Slots on that schedule nobody heard. */
+  missedSlots?: number;
+  /** On an Ack: the repeating message it answers, burst after burst. */
+  answersHash?: string;
+  /** On a message: the repeating Ack that answers it. */
+  ackHash?: string;
+  /** Known nodes whose key starts with sourceHash / destHash (a shortlist). */
+  sourceNodes?: KeyMatch[];
+  destNodes?: KeyMatch[];
   /** Has a verified owner (admin list only): the marker switch emails them. */
   claimed?: boolean;
 }

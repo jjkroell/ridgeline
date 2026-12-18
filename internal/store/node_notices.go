@@ -131,3 +131,34 @@ func (s *Store) SetNoticeHidden(userID int64, pubkey string, hidden bool, now ti
 		userID, pubkey, now.UTC().Format(time.RFC3339))
 	return err
 }
+
+// KeyPrefixMatch is a node whose public key starts with a given hex prefix.
+type KeyPrefixMatch struct {
+	PublicKey, Name, Role, LastSeen string
+}
+
+// NodesByKeyPrefix lists known nodes whose public key starts with prefix (hex),
+// most recently heard first. A range scan on the primary key, so cheap: used
+// to name the one-byte source and destination hashes of a direct message.
+func (s *Store) NodesByKeyPrefix(prefix string, limit int) ([]KeyPrefixMatch, error) {
+	prefix = strings.ToUpper(prefix)
+	if prefix == "" || !isHex(prefix) {
+		return nil, nil
+	}
+	upper := prefix[:len(prefix)-1] + string(prefix[len(prefix)-1]+1)
+	rows, err := s.db.Query(`SELECT pubkey, COALESCE(name,''), COALESCE(role,''), last_seen FROM nodes
+		WHERE pubkey >= ? AND pubkey < ? ORDER BY last_seen DESC LIMIT ?`, prefix, upper, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []KeyPrefixMatch
+	for rows.Next() {
+		var m KeyPrefixMatch
+		if err := rows.Scan(&m.PublicKey, &m.Name, &m.Role, &m.LastSeen); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}

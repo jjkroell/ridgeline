@@ -5,9 +5,9 @@
 	// healthy everywhere else. Found in memory on the server from its own receive
 	// times — observer clocks play no part. Shared by /admin and /m/admin.
 	import { auth } from '$lib/auth.svelte';
-	import { repeats, notices as noticesApi, type Repeat } from '$lib/api';
+	import { repeats, notices as noticesApi, type Repeat, type KeyMatch } from '$lib/api';
 	import { nodeNotices, confirmMarkerChange } from '$lib/node-notices.svelte';
-	import { ago } from '$lib/format';
+	import { ago, roleLabel, roleColor } from '$lib/format';
 
 	let { compact = false }: { compact?: boolean } = $props();
 
@@ -64,7 +64,12 @@
 		if (auth.isAdmin && !loaded && !loading) load();
 	});
 
-	const active = $derived(list.filter((r) => r.active).length);
+	// An ack paired with the message it answers is shown inside that message's
+	// row: one case, not two.
+	const byHash = $derived(new Map(list.map((r) => [r.hash, r])));
+	const ackOf = (r: Repeat) => (r.ackHash ? byHash.get(r.ackHash) : undefined);
+	const cases = $derived(list.filter((r) => !(r.answersHash && byHash.has(r.answersHash))));
+	const active = $derived(cases.filter((r) => r.active || ackOf(r)?.active).length);
 
 	// The map marker switch: puts a ring on the node on every map, which opens
 	// an explanation (NodeNoticeModal). Stays until switched off here or there.
@@ -102,9 +107,29 @@
 			const now = r.active ? ` (${r.perHour} in the last hour)` : '';
 			return `${n.toLocaleString()} transmissions over ${fmtSpan(h)} · about ${Math.round(n / h)}/h on average, peak ${r.maxPerHour}/h${now}`;
 		}
+		if (r.periodSec) {
+			const unheard = r.missedSlots ? ` · ${r.missedSlots} more on that timer went unheard` : '';
+			return `${timer(r)} · heard ${n.toLocaleString()} times over ${fmtSpan(h)}${unheard}`;
+		}
 		const gapH = n > 1 ? h / (n - 1) : 0;
 		const every = gapH ? ` · comes back about every ${gapH < 1.5 ? `${Math.round(gapH * 60)} min` : `${gapH.toFixed(1)} h`}` : '';
 		return `${n.toLocaleString()} transmissions over ${fmtSpan(h)}${every}`;
+	}
+
+	// "Hourly, around :52 past the hour". A schedule whose slots observers miss
+	// would otherwise read as a misleading average ("every 2.6 h").
+	function timer(r: Repeat): string {
+		const p = r.periodSec ?? 0;
+		const hours = p / 3600;
+		const whole = Math.round(hours);
+		const onHours = whole >= 1 && Math.abs(hours - whole) <= 0.02 * whole;
+		let every: string;
+		if (onHours) every = whole === 1 ? 'Hourly' : `Every ${whole} h`;
+		else if (p < 5400) every = `Every ${Math.round(p / 60)} min`;
+		else every = `Every ${hours.toFixed(1)} h`;
+		if (!onHours) return `${every} on a timer`;
+		const mm = String(new Date(r.lastSeen).getMinutes()).padStart(2, '0');
+		return `${every}, around :${mm} past the hour`;
 	}
 
 	function what(r: Repeat): string {
@@ -119,7 +144,22 @@
 		if (r.payloadType === 'Advert' && r.clockUnset)
 			return 'Sent with the clock not set, as at boot: the node has restarted this many times.';
 		if (r.payloadType === 'Advert') return 'The node keeps re-sending one advert instead of making a new one.';
-		return 'The same encrypted packet keeps being re-sent, so a client or relay is retrying something it should have given up on.';
+		if (r.payloadType === 'Ack')
+			return 'An acknowledgement re-sent with identical bytes. The message it answers isn\'t being heard by observers, so look for its sender out of their range.';
+		const ack = ackOf(r);
+		const room = r.sourceNodes?.some((n) => n.role === 'RoomServer');
+		const to = r.destHash ?? 'the recipient';
+		const from = r.sourceHash ?? 'the sender';
+		let t = ack
+			? `${to} acknowledges it about a second later every time, so it is getting through. The ack is only a side effect: ${to} has forgotten the message, takes each copy as new and acknowledges it again. Whatever sends the message never gets that acknowledgement back, so it keeps retrying${r.periodSec ? ' on a timer' : ''}.`
+			: 'The same encrypted packet keeps being re-sent with identical bytes: something is retrying or replaying a message it should have given up on.';
+		if (room)
+			t += ` ${from} matches a room server, and room servers re-push a post to a member until it's acknowledged. Ask its operator what it's still trying to deliver to ${to}.`;
+		return t;
+	}
+
+	function age(n: KeyMatch): string {
+		return n.lastSeen ? ago(n.lastSeen) : '';
 	}
 </script>
 
@@ -132,7 +172,7 @@
 				{#if active > 0}
 					<span class="label normal-case text-coral tnum whitespace-nowrap">{active} repeating now</span>
 				{/if}
-				<span class="label normal-case text-fg-faint tnum whitespace-nowrap">{list.length} in 24h</span>
+				<span class="label normal-case text-fg-faint tnum whitespace-nowrap">{cases.length} in 24h</span>
 			{/if}
 		</button>
 		{#if open}
@@ -151,7 +191,8 @@
 			<div class="text-fg-faint py-3 text-xs {pad}">Still loading the last 24 h after a restart. Check again in a minute.</div>
 		{/if}
 		<div class="divide-line/60 divide-y">
-			{#each list as r (r.hash)}
+			{#each cases as r (r.hash)}
+				{@const ack = ackOf(r)}
 				<div class="py-3 {pad}">
 					<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 						<span class="h-2 w-2 shrink-0 rounded-full" style="background:var(--color-{r.active ? 'coral' : 'line'})"></span>
@@ -170,6 +211,32 @@
 					<div class="text-fg-dim mt-1 pl-5 text-xs tnum">
 						{rate(r)} · {r.hops === 0 ? 'zero-hop' : `${r.hops} hops`} · hash <span class="font-mono">{r.hash}</span>
 					</div>
+					{#if ack}
+						<div class="text-fg-dim mt-1 pl-5 text-xs tnum">
+							Answered by an acknowledgement each time · {ack.transmissions.toLocaleString()} heard · hash <span class="font-mono">{ack.hash}</span>
+						</div>
+					{/if}
+					{#if r.sourceHash || r.destHash}
+						<!-- One byte of each key: a shortlist, not an identification. -->
+						<div class="mt-1.5 grid gap-1 pl-5 text-xs" style="grid-template-columns: auto 1fr">
+							{#each [{ label: 'From', h: r.sourceHash, nodes: r.sourceNodes }, { label: 'To', h: r.destHash, nodes: r.destNodes }] as side (side.label)}
+								{#if side.h}
+									<span class="text-fg-faint whitespace-nowrap">{side.label} <span class="font-mono">{side.h}</span>:</span>
+									<span class="text-fg-dim">
+										{#each side.nodes ?? [] as n, i (n.pubkey)}{i > 0 ? ', ' : ''}<span class="whitespace-nowrap"
+											><a href="/nodes/{n.pubkey}" class="hover:text-signal text-fg">{n.name || n.pubkey.slice(0, 8)}</a
+											>{#if n.role}{' '}<span class="text-[0.62rem]" style="color:{roleColor(n.role)}">{roleLabel(n.role)}</span>{/if}{#if age(n)}<span
+													class="text-fg-faint">{` · heard ${age(n)} ago`}</span
+												>{/if}</span
+										>{:else}<span class="text-fg-faint">no known node</span>{/each}
+									</span>
+								{/if}
+							{/each}
+						</div>
+						<div class="text-fg-faint mt-0.5 pl-5 text-[0.68rem]">
+							A message carries one byte of each key, so these are the known nodes it could be.
+						</div>
+					{/if}
 					<div class="text-fg-faint mt-1 pl-5 text-xs">{diagnosis(r)}</div>
 					<div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2 pl-5">
 						<button onclick={() => (expanded[r.hash] = !expanded[r.hash])} class="label hover:text-signal"

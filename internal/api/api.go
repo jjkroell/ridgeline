@@ -59,6 +59,8 @@ type Server struct {
 	// activity serves node heatmaps from memory (see analytics.ActivityIndex);
 	// nil, or not yet backfilled, falls back to scanning.
 	activity  *analytics.ActivityIndex
+	// repeats finds packets re-sent with identical bytes (see repeats.go).
+	repeats *analytics.RepeatTracker
 	up        websocket.Upgrader
 	analytics *analytics.Engine
 	keyChal   *keyChallengeStore // pending private-key ownership challenges
@@ -328,6 +330,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/contact/{id}/github", s.requireAdminUser(s.adminSuggestionToGitHub))
 	mux.HandleFunc("POST /api/admin/users/delete", s.requireAdminUser(s.adminDeleteUser))
 	mux.HandleFunc("GET /api/admin/detect", s.requireAdminUser(s.adminDetect))
+	mux.HandleFunc("GET /api/admin/repeats", s.requireAdminUser(s.adminRepeats))
 	mux.HandleFunc("GET /api/admin/blocklist", s.requireAdminUser(s.adminBlocklist))
 	mux.HandleFunc("POST /api/admin/block", s.requireAdminUser(s.adminBlock))
 	mux.HandleFunc("DELETE /api/admin/block", s.requireAdminUser(s.adminUnblock))
@@ -675,6 +678,9 @@ func (s *Server) nodeDetail(w http.ResponseWriter, r *http.Request) {
 		LastObserved string `json:"lastObserved,omitempty"`
 		// RFNeighbors: published zero-hop neighbour tables (see neighbors.go).
 		RFNeighbors *RFNeighbors `json:"rfNeighbors,omitempty"`
+		// Repeating: this node's adverts being re-sent with identical bytes in
+		// the last 24 h — a stuck node, usually a reboot loop.
+		Repeating []analytics.Repeat `json:"repeating,omitempty"`
 	}{Node: node}
 	if node != nil {
 		if obs, err := s.observersByNode(); err == nil {
@@ -683,6 +689,7 @@ func (s *Server) nodeDetail(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		resp.RFNeighbors = s.rfNeighbors(node.PublicKey, nodes)
+		resp.Repeating = s.nodeRepeats(node.PublicKey)
 	}
 	if s.analytics != nil && node != nil {
 		d, gen := s.analytics.Get(node.PublicKey)

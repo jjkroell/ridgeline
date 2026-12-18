@@ -288,6 +288,8 @@ export interface NodeDetailResponse {
   /** That observer's last packet or live status. */
   lastObserved?: string;
   rfNeighbors?: RFNeighbors;
+  /** This node's adverts being re-sent with identical bytes in the last 24 h. */
+  repeating?: Repeat[];
   /** Set when the node is quarantined as suspected injected traffic. */
   quarantined?: boolean;
   block?: BlockEntry;
@@ -1559,4 +1561,50 @@ export const adminEmailLog = {
       "/api/admin/email-log" + (qs ? "?" + qs : ""),
     );
   },
+};
+
+// ---- Repeating packets (identical bytes re-sent; see analytics.RepeatTracker) ----
+
+export interface RepeatObserver {
+  id: string;
+  name?: string;
+  /** Separate transmissions this observer heard over 24 h. */
+  transmissions: number;
+  lastSeen: string;
+}
+export interface Repeat {
+  hash: string;
+  payloadType: string;
+  routeType: string;
+  /** "rapid": many times an hour. "recurring": keeps coming back over the day. */
+  kind: 'rapid' | 'recurring';
+  /** Heard within the last 15 minutes. */
+  active: boolean;
+  /** Most transmissions one observer heard in the last hour / any hour of 24. */
+  perHour: number;
+  maxPerHour: number;
+  /** Comebacks at least 10 minutes apart over 24 h. */
+  returns: number;
+  transmissions: number;
+  intervalSec: number;
+  firstSeen: string;
+  lastSeen: string;
+  hops: number;
+  nodeKey?: string;
+  nodeName?: string;
+  advertAt?: string;
+  /** The advert's own time is long before it was heard: sent at boot with the
+   *  clock not set. Rapid + clockUnset = a reboot loop. */
+  clockUnset?: boolean;
+  sourceHash?: string;
+  destHash?: string;
+  observers: RepeatObserver[];
+}
+export interface RepeatsReport {
+  ready: boolean;
+  evaluatedAt?: string;
+  repeats: Repeat[];
+}
+export const repeats = {
+  list: () => get<RepeatsReport>("/api/admin/repeats"),
 };

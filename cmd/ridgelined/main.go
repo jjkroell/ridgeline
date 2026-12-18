@@ -286,9 +286,17 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	// the anonymous and authenticated brokers both feed one database.
 	brokers := append([]config.MQTT{cfg.MQTT}, cfg.ExtraBrokers...)
 	ingestors := make([]*ingest.Ingestor, 0, len(brokers))
+	// Packets re-sent with identical bytes (see analytics.RepeatTracker). Fed
+	// from memory as each observation is stored, so it costs no queries.
+	repeats := analytics.NewRepeatTracker()
+	apiServer.SetRepeatTracker(repeats)
+	onObservation := func(o store.Observation) {
+		apiServer.Broadcast(o)
+		repeats.Observe(o)
+	}
 	for _, bcfg := range brokers {
 		in := ingest.New(bcfg, st, log)
-		in.OnObservation = apiServer.Broadcast
+		in.OnObservation = onObservation
 		ingestors = append(ingestors, in)
 	}
 	// Start them concurrently. Ingestor.Start waits up to 10s for a fast connect
@@ -333,6 +341,7 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	activity := analytics.NewActivityIndex(7 * 24 * time.Hour)
 	apiServer.SetActivityIndex(activity)
 	go runActivityIndex(ctx, st, activity, log)
+	go runRepeatTracker(ctx, st, repeats, log)
 	go loadSOSAlert(ctx, st, log)
 	go runSOSRetirement(ctx, st, log)
 	go apiServer.WatchSuggestions(ctx)
@@ -995,6 +1004,39 @@ func runActivityIndex(ctx context.Context, st *store.Store, idx *analytics.Activ
 			return
 		case <-t.C:
 			update()
+		}
+	}
+}
+
+// runRepeatTracker loads the last 24 h into the repeat tracker, then evaluates
+// it every 30 s. A packet that starts repeating is logged once per episode.
+func runRepeatTracker(ctx context.Context, st *store.Store, t *analytics.RepeatTracker, log *slog.Logger) {
+	t.OnFlag = func(r analytics.Repeat) {
+		args := []any{"hash", r.Hash, "type", r.PayloadType, "kind", r.Kind,
+			"perHour", r.MaxPerHour, "transmissions", r.Transmissions,
+			"intervalSec", r.IntervalSec, "observers", len(r.Observers), "hops", r.Hops}
+		if r.NodeKey != "" {
+			args = append(args, "node", r.NodeName, "nodeKey", r.NodeKey, "clockUnset", r.ClockUnset)
+		}
+		log.Warn("packet repeating with identical bytes", args...)
+	}
+	t0 := time.Now()
+	if err := t.Backfill(ctx, st, t0); err != nil {
+		if ctx.Err() == nil {
+			log.Warn("repeat tracker: backfill", "err", err)
+		}
+	}
+	t.Evaluate(time.Now())
+	list, _, _ := t.Repeats()
+	log.Info("repeat tracker: ready", "took", time.Since(t0).Round(time.Millisecond), "repeating", len(list))
+	tick := time.NewTicker(30 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			t.Evaluate(time.Now())
 		}
 	}
 }

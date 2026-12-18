@@ -6,7 +6,7 @@
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import QRCode from 'qrcode';
 	import { copyText } from '$lib/mobile/context-menu.svelte';
-	import { api, type Node, type NodeAnalytics, type NodeHistoryEntry, type NodeObserverStat, type NodeActivity, type BlockEntry, type RFNeighbors } from '$lib/api';
+	import { api, type Node, type NodeAnalytics, type NodeHistoryEntry, type NodeObserverStat, type NodeActivity, type BlockEntry, type RFNeighbors, type Repeat } from '$lib/api';
 	import { basemapStyleUrl, brightenDarkInset, collapseAttribution } from '$lib/map-basemap';
 	import { ensureHillshade } from '$lib/map-hillshade';
 	import { isLight, clusterColors } from '$lib/map-util';
@@ -43,6 +43,8 @@
 	let node = $state<Node | null>(null);
 	let detail = $state<NodeAnalytics | null>(null);
 	let rf = $state<RFNeighbors | null>(null);
+	// This node's adverts being re-sent with identical bytes (see RepeatTracker).
+	let repeating = $state<Repeat[]>([]);
 	let nodesList = $state<Node[]>(nodesProp ?? []);
 	let loaded = $state(false);
 	let quarantined = $state(false);
@@ -162,6 +164,7 @@
 			node = resp.node ? { ...resp.node, observerId: resp.observerId, lastObserved: resp.lastObserved } : null;
 			detail = resp.detail;
 			rf = resp.rfNeighbors ?? null;
+			repeating = resp.repeating ?? [];
 			quarantined = !!resp.quarantined;
 			block = resp.block ?? null;
 			nodesList = list;
@@ -483,6 +486,34 @@
 	     frequency and hears this node directly, and every "we can't hear it / no
 	     way to check" sentence below would be false. Same callout, opposite
 	     claim — keep the two branches honest. -->
+	<!-- Repeating advert. Plain language for the owner: what it is, the likely
+	     cause, what to check. Repeaters drop the copies as duplicates, so this
+	     page is often the only place it shows. -->
+	{#each repeating as r (r.hash)}
+		<div class="border-coral/40 bg-coral/5 mb-5 rounded-[var(--radius)] border px-5 py-3.5">
+			<div class="text-coral flex flex-wrap items-center gap-2 text-sm font-600">
+				<span class="bg-coral inline-block h-2 w-2 rounded-full"></span>
+				{r.active ? 'Sending the same advert over and over' : 'Was sending the same advert over and over'}
+				<span class="label !text-coral/70 normal-case tnum"
+					>{r.transmissions.toLocaleString()} times in {ago(r.firstSeen)}{r.kind === 'rapid'
+						? `, up to ${r.maxPerHour} an hour`
+						: ''} · {r.active ? 'still going' : `stopped ${ago(r.lastSeen)}`}</span
+				>
+			</div>
+			<div class="text-fg-dim mt-1.5 text-xs">
+				{#if r.clockUnset}
+					Every copy is identical and carries the time the node's clock shows when it has just started up,
+					before it learns the real time. That usually means the node keeps restarting, often from a weak
+					battery, a failing solar supply or a brown-out under transmit load. Worth checking the power.
+				{:else}
+					Every copy is byte-for-byte identical. Repeaters drop them as duplicates, so they don't spread,
+					but each one still uses airtime near the node.
+				{/if}
+				First heard {ago(r.firstSeen)} ago, by {r.observers.length} receiver{r.observers.length === 1 ? '' : 's'}.
+			</div>
+		</div>
+	{/each}
+
 	{#if node.viaBridge}
 		<div class="border-violet/40 bg-violet/5 mb-5 rounded-[var(--radius)] border px-5 py-3.5">
 			<div class="text-violet flex items-center gap-2 text-sm font-600">

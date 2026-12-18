@@ -21,6 +21,7 @@
 	import CardToggle from '$lib/components/CardToggle.svelte';
 	import { cardOpen } from '$lib/card-open.svelte';
 	import ChannelsPanel from '$lib/components/ChannelsPanel.svelte';
+	import RepeatsPanel from '$lib/components/RepeatsPanel.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import WindowToggle from '$lib/components/WindowToggle.svelte';
 	import KnownBridgePicker from '$lib/components/KnownBridgePicker.svelte';
@@ -379,6 +380,7 @@
 		</div>
 	{:else}
 		<div class="mb-6"><ContactPanel /></div>
+		<RepeatsPanel />
 
 		{#if msg}
 			<div class="panel border-signal/40 text-fg-dim mb-4 px-4 py-2.5 text-sm">{msg}</div>

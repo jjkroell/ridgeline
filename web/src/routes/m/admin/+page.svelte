@@ -13,6 +13,7 @@
 	import { env } from '$lib/env.svelte';
 	import ContactPanel from '$lib/components/ContactPanel.svelte';
 	import ChannelsPanel from '$lib/components/ChannelsPanel.svelte';
+	import RepeatsPanel from '$lib/components/RepeatsPanel.svelte';
 	import KnownBridgePicker from '$lib/components/KnownBridgePicker.svelte';
 
 	// Gated by the signed-in account's is_admin flag (no static token). Bounce
@@ -156,6 +157,7 @@
 		<div class="text-fg-faint py-16 text-center text-sm">Admin access only. Redirecting…</div>
 	{:else}
 		<ContactPanel compact />
+		<RepeatsPanel compact />
 		<div class="mb-3 flex items-center gap-2">
 			<button onclick={runDetect} disabled={detecting} class="border-signal/40 bg-signal/15 text-signal rounded-xl border px-4 py-2 text-sm font-600 disabled:opacity-50">{detecting ? 'Scanning…' : 'Run detection'}</button>
 		</div>

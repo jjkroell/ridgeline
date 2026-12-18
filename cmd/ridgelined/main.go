@@ -344,6 +344,7 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	go runRepeatTracker(ctx, st, repeats, log)
 	meshHealth := analytics.NewHealthMonitor()
 	apiServer.SetHealthMonitor(meshHealth)
+	apiServer.SetRetentionDays(cfg.ObservationRetentionDays)
 	go runMeshHealth(ctx, st, engine, repeats, meshHealth, log)
 	go loadSOSAlert(ctx, st, log)
 	go runSOSRetirement(ctx, st, log)

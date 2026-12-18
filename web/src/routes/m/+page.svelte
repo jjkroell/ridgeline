@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { api, type Stats, type Node } from '$lib/api';
 	import { live } from '$lib/live.svelte';
-	import { ago, fmtNum, fmtBytes } from '$lib/format';
+	import { ago, fmtNum, fmtBytes, dbLabel } from '$lib/format';
 	import { overview } from '$lib/overview.svelte';
 	import OverviewGrid from '$lib/components/widgets/OverviewGrid.svelte';
 	import OverviewCustomizer from '$lib/components/widgets/OverviewCustomizer.svelte';
@@ -37,7 +37,7 @@
 	const kpis = $derived([
 		{ label: 'Nodes', value: stats?.nodes ?? 0, accent: true, sub: '' },
 		{ label: 'In the air', value: air.count, accent: false, sub: `${fmtBytes(air.bps)}/s` },
-		{ label: 'Packets', value: stats?.observations ?? 0, accent: false, sub: stats?.dbBytes ? `${fmtBytes(stats.dbBytes)} database` : '' },
+		{ label: 'Packets', value: stats?.observations ?? 0, accent: false, sub: dbLabel(stats)?.replace(' · ', '\n') ?? '' },
 		{ label: 'Session', value: live.total, accent: false, sub: fmtBytes(live.bytesTotal) }
 	]);
 </script>
@@ -86,7 +86,7 @@
 					>
 						{fmtNum(k.value)}
 					</div>
-					{#if k.sub}<div class="text-fg-dim tnum mt-0.5 font-mono text-[0.68rem]">{k.sub}</div>{/if}
+					{#if k.sub}<div class="text-fg-dim tnum mt-0.5 font-mono text-[0.68rem] whitespace-pre-line">{k.sub}</div>{/if}
 				</div>
 			{/snippet}
 			{#if infoFor[k.label]}

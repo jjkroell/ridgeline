@@ -3,7 +3,7 @@
 	import Seo from '$lib/components/Seo.svelte';
 	import { api, type Stats, type Node } from '$lib/api';
 	import { live } from '$lib/live.svelte';
-	import { ago, fmtNum, fmtBytes } from '$lib/format';
+	import { ago, fmtNum, fmtBytes, dbLabel } from '$lib/format';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { isSearchCrawler } from '$lib/crawler';
 	import { announce } from '$lib/announce.svelte';
@@ -40,7 +40,7 @@
 	const cards: { label: string; value: number | undefined; accent: boolean; icon: string; info?: 'air' | 'session'; sub?: string }[] = $derived([
 		{ label: 'Nodes', value: stats?.nodes, accent: true, icon: 'node' },
 		{ label: 'Packets in the air', value: air.count, accent: false, icon: 'wave', info: 'air', sub: `${fmtBytes(air.bps)}/s` },
-		{ label: 'Observations', value: stats?.observations, accent: false, icon: 'pulse', sub: stats?.dbBytes ? `${fmtBytes(stats.dbBytes)} database` : undefined },
+		{ label: 'Observations', value: stats?.observations, accent: false, icon: 'pulse', sub: dbLabel(stats) },
 		{ label: 'Session Events', value: live.total, accent: false, icon: 'bolt', info: 'session', sub: fmtBytes(live.bytesTotal) }
 	]);
 

@@ -58,15 +58,18 @@ type Server struct {
 	sitemapCache sitemapCache
 	// activity serves node heatmaps from memory (see analytics.ActivityIndex);
 	// nil, or not yet backfilled, falls back to scanning.
-	activity  *analytics.ActivityIndex
+	activity *analytics.ActivityIndex
 	// repeats finds packets re-sent with identical bytes (see repeats.go).
 	repeats *analytics.RepeatTracker
 	// health is the mesh health meter (mesh_health.go).
 	meshHealthMon *analytics.HealthMonitor
-	up        websocket.Upgrader
-	analytics *analytics.Engine
-	keyChal   *keyChallengeStore // pending private-key ownership challenges
-	mail      mailSender         // outbound transactional email (nil/disabled ok)
+	// retentionDays is how many days of observations are kept (0 = forever),
+	// reported by /api/stats so the Overview can say how much history it holds.
+	retentionDays int
+	up            websocket.Upgrader
+	analytics     *analytics.Engine
+	keyChal       *keyChallengeStore // pending private-key ownership challenges
+	mail          mailSender         // outbound transactional email (nil/disabled ok)
 	// contactTo is the fallback contact mailbox (see SetContactTo).
 	// Empty disables the endpoint; the submitter never chooses a recipient.
 	contactTo string
@@ -182,11 +185,11 @@ func New(st *store.Store, log *slog.Logger, version, webDir string) *Server {
 		channelLimiter: newRateLimiter(1.0/10, 8),
 		// Notes: ~10 per author then 1 every 30s. Owner emails: ~3 then 1 every
 		// 10 min per owner; past that the note still posts, it just isn't mailed.
-		noteLimiter:     newRateLimiter(1.0/30, 10),
-		noteMailLimiter: newRateLimiter(1.0/600, 3),
+		noteLimiter:       newRateLimiter(1.0/30, 10),
+		noteMailLimiter:   newRateLimiter(1.0/600, 3),
 		noticeMailLimiter: newRateLimiter(1.0/600, 4), // on+off twice, then 1 per 10 min
-		shareLimiter:    newRateLimiter(1.0/60, 10), // ~10 then 1/min per owner
-		sosMail:         sosNotifier{coalesce: sosAlertCoalesce, minGap: sosAlertMinGap},
+		shareLimiter:      newRateLimiter(1.0/60, 10), // ~10 then 1/min per owner
+		sosMail:           sosNotifier{coalesce: sosAlertCoalesce, minGap: sosAlertMinGap},
 	}
 }
 
@@ -552,8 +555,12 @@ func (s *Server) stats(w http.ResponseWriter, _ *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	st.RetentionDays = s.retentionDays
 	writeJSON(w, st)
 }
+
+// SetRetentionDays records how many days of observations the daemon keeps.
+func (s *Server) SetRetentionDays(days int) { s.retentionDays = days }
 
 // nodeWithLiveness augments a stored node with its recent relay activity so the
 // UI can compute a true "alive in the mesh" status (advert recency OR traffic).

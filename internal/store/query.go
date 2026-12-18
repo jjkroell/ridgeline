@@ -172,6 +172,9 @@ type Stats struct {
 	LastPacketAt string `json:"lastPacketAt,omitempty"`
 	// DBBytes is the database's size on disk (main file + WAL).
 	DBBytes int64 `json:"dbBytes,omitempty"`
+	// RetentionDays is how many days of observations are kept; 0 = forever.
+	// Filled in by the API from config, not by the store.
+	RetentionDays int `json:"retentionDays,omitempty"`
 }
 
 // ListNodes returns all known nodes, most recently seen first.

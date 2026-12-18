@@ -8,6 +8,8 @@ export interface Stats {
   lastPacketAt?: string;
   /** Database size on disk in bytes (main file + WAL). */
   dbBytes?: number;
+  /** Days of observations kept; absent = kept forever. */
+  retentionDays?: number;
 }
 
 export interface Node {

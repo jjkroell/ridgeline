@@ -5,14 +5,15 @@
 	import { live } from '$lib/live.svelte';
 	import { ago, fmtNum, fmtBytes } from '$lib/format';
 	import PageHeader from '$lib/components/PageHeader.svelte';
-	import Tooltip from '$lib/components/Tooltip.svelte';
 	import { isSearchCrawler } from '$lib/crawler';
 	import { announce } from '$lib/announce.svelte';
 	import { sos } from '$lib/sos.svelte';
 	import { overview } from '$lib/overview.svelte';
 	import OverviewGrid from '$lib/components/widgets/OverviewGrid.svelte';
 	import OverviewCustomizer from '$lib/components/widgets/OverviewCustomizer.svelte';
-	import { packetsInAir, AIR_TIP } from '$lib/packets-in-air.svelte';
+	import { packetsInAir } from '$lib/packets-in-air.svelte';
+	import StatInfoModal from '$lib/components/StatInfoModal.svelte';
+	import { portal } from '$lib/portal';
 
 	let stats = $state<Stats | null>(null);
 	let nodes = $state<Node[]>([]);
@@ -34,16 +35,13 @@
 		return () => clearInterval(t);
 	});
 
-	// One live event per observer report, so a packet heard by many observers
-	// counts many times; people asked why it climbs so fast.
-	const SESSION_TIP =
-		'Every packet report this browser has received from the live feed since you opened the page. Each observer that hears a packet sends its own report, so one packet can count many times. The size underneath counts each packet once, at its real size on the air. Resets when you reload.';
+	let info = $state<'air' | 'session' | null>(null);
 
-	const cards: { label: string; value: number | undefined; accent: boolean; icon: string; tip?: string; sub?: string }[] = $derived([
+	const cards: { label: string; value: number | undefined; accent: boolean; icon: string; info?: 'air' | 'session'; sub?: string }[] = $derived([
 		{ label: 'Nodes', value: stats?.nodes, accent: true, icon: 'node' },
-		{ label: 'Packets in the air', value: air.count, accent: false, icon: 'wave', tip: AIR_TIP, sub: `${fmtBytes(air.bps)}/s` },
+		{ label: 'Packets in the air', value: air.count, accent: false, icon: 'wave', info: 'air', sub: `${fmtBytes(air.bps)}/s` },
 		{ label: 'Observations', value: stats?.observations, accent: false, icon: 'pulse' },
-		{ label: 'Session Events', value: live.total, accent: false, icon: 'bolt', tip: SESSION_TIP, sub: fmtBytes(live.bytesTotal) }
+		{ label: 'Session Events', value: live.total, accent: false, icon: 'bolt', info: 'session', sub: fmtBytes(live.bytesTotal) }
 	]);
 
 	const icons: Record<string, string> = {
@@ -111,10 +109,10 @@
 				{/if}
 				<div class="relative">
 					<div class="label flex items-center justify-between">
-						{#if c.tip}
-							<Tooltip text={c.tip}>
-								<span class="flex cursor-help items-center gap-1.5">{c.label}<span class="text-fg-faint"><svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg></span></span>
-							</Tooltip>
+						{#if c.info}
+							<button type="button" onclick={() => (info = c.info ?? null)} class="hover:text-fg flex items-center gap-1.5 transition-colors" aria-label="What {c.label} counts">
+								{c.label}<span class="text-fg-faint"><svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg></span>
+							</button>
 						{:else}
 							{c.label}
 						{/if}
@@ -130,6 +128,17 @@
 			</div>
 		{/each}
 	</div>
+
+	{#if info}
+		<div use:portal>
+			<StatInfoModal
+				which={info}
+				count={info === 'air' ? air.count : live.total}
+				bytes={info === 'air' ? air.bps : live.bytesTotal}
+				onclose={() => (info = null)}
+			/>
+		</div>
+	{/if}
 
 	<!-- Customizable dashboard -->
 	{#if overview.editing}

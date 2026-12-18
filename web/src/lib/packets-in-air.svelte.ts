@@ -9,9 +9,6 @@ import { liveSpeed } from './live-speed.svelte';
 import { locatedNodes } from './map-util';
 import type { Node } from './api';
 
-export const AIR_TIP =
-	"Packets flying on the live map right now, the same number as its \"animating now\". Every relay is its own flight, so one message passed on by three repeaters counts as several. Only paths that can be placed on the map count, and the live map's packet-type filter applies. Drops back to 0 when the mesh goes quiet. The figure underneath is bytes per second actually sent on the air, averaged over the last 30 seconds: every packet and every relay of it counted once at its real size, however many observers heard it, and whether or not it can be drawn on the map.";
-
 /** Call during component setup; read .count. */
 export function packetsInAir(nodes: () => Node[]) {
 	const engine = new PulseEngine(() => '', () => liveSpeed.value);

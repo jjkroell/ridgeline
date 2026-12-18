@@ -81,10 +81,10 @@ class LiveFeed {
 	events = $state<LiveEvent[]>([]);
 	connected = $state(false);
 	total = $state(0);
-	/** Bytes of distinct packets received over the live socket this session:
-	 *  each packet once, however many observers or relays reported it. */
+	/** Bytes sent on the air this session, from the live socket: each distinct
+	 *  transmission (packet + relay path) once at its real size, so every relay
+	 *  counts but a second observer hearing the same one does not. */
 	bytesTotal = $state(0);
-	#sessionHashes = new Map<string, number>();
 	/** Distinct transmissions (packet + relay path) and their sizes, for
 	 *  bytes per second. Each relay is a real transmission on the air. */
 	#tx: { t: number; bytes: number }[] = [];
@@ -146,19 +146,17 @@ class LiveFeed {
 		const now = performance.now();
 		if (!this.#firstLive) this.#firstLive = now;
 		const size = packetSize(ev);
-		if (!this.#sessionHashes.has(ev.messageHash)) this.bytesTotal += size;
-		this.#sessionHashes.set(ev.messageHash, now);
 		const key = ev.messageHash + ':' + (ev.path ?? []).join(',');
 		if (!this.#txKeys.has(key)) {
 			this.#txKeys.set(key, now);
 			this.#tx.push({ t: now, bytes: size });
+			this.bytesTotal += size;
 		}
 		// Forget packets after 10 minutes: a flood is over long before that.
 		const cutoff = now - 600_000;
 		if (this.#tx.length && this.#tx[0].t < now - BPS_WINDOW_MS - 5_000) {
 			this.#tx = this.#tx.filter((x) => x.t >= now - BPS_WINDOW_MS);
 			for (const [k, t] of this.#txKeys) if (t < cutoff) this.#txKeys.delete(k);
-			for (const [k, t] of this.#sessionHashes) if (t < cutoff) this.#sessionHashes.delete(k);
 		}
 	}
 

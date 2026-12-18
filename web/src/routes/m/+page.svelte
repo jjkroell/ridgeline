@@ -7,7 +7,9 @@
 	import { overview } from '$lib/overview.svelte';
 	import OverviewGrid from '$lib/components/widgets/OverviewGrid.svelte';
 	import OverviewCustomizer from '$lib/components/widgets/OverviewCustomizer.svelte';
-	import { packetsInAir, AIR_TIP } from '$lib/packets-in-air.svelte';
+	import { packetsInAir } from '$lib/packets-in-air.svelte';
+	import StatInfoModal from '$lib/components/StatInfoModal.svelte';
+	import { portal } from '$lib/portal';
 
 	let stats = $state<Stats | null>(null);
 	let nodes = $state<Node[]>([]);
@@ -29,12 +31,8 @@
 
 	// See the desktop Overview: one live event per observer report.
 	const air = packetsInAir(() => nodes);
-	let tipFor = $state('');
-	const tips: Record<string, string> = {
-		Session:
-			'Every packet report this browser has received from the live feed since you opened the page. Each observer that hears a packet sends its own report, so one packet can count many times. The size underneath counts each packet once, at its real size on the air. Resets when you reload.',
-		'In the air': AIR_TIP
-	};
+	let info = $state<'air' | 'session' | null>(null);
+	const infoFor: Record<string, 'air' | 'session'> = { 'In the air': 'air', Session: 'session' };
 
 	const kpis = $derived([
 		{ label: 'Nodes', value: stats?.nodes ?? 0, accent: true, sub: '' },
@@ -78,7 +76,7 @@
 				{#if k.accent}<div class="from-signal/[0.08] absolute inset-0 bg-gradient-to-br to-transparent"></div>{/if}
 				<div class="relative">
 					<div class="label flex items-center gap-1.5">
-						{k.label}{#if tips[k.label]}<span class="text-fg-faint"><svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg></span>{/if}
+						{k.label}{#if infoFor[k.label]}<span class="text-fg-faint"><svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg></span>{/if}
 					</div>
 					<!-- Long counts (Packets runs to 8+ digits) shrink with the tile instead of clipping. -->
 					<div
@@ -91,12 +89,11 @@
 					{#if k.sub}<div class="text-fg-dim tnum mt-0.5 font-mono text-[0.68rem]">{k.sub}</div>{/if}
 				</div>
 			{/snippet}
-			{#if tips[k.label]}
+			{#if infoFor[k.label]}
 				<button
 					type="button"
-					onclick={() => (tipFor = tipFor === k.label ? '' : k.label)}
-					aria-expanded={tipFor === k.label}
-					aria-controls="kpi-tip"
+					onclick={() => (info = infoFor[k.label])}
+					aria-label="What {k.label} counts"
 					class="border-line/60 bg-panel @container relative overflow-hidden rounded-2xl border px-4 py-4 text-left"
 				>
 					{@render body()}
@@ -108,10 +105,15 @@
 			{/if}
 		{/each}
 	</div>
-	{#if tipFor}
-		<p id="kpi-tip" class="text-fg-dim border-line/60 bg-panel mt-3 rounded-2xl border px-4 py-3 text-xs leading-relaxed">
-			<span class="text-fg font-600">{tipFor}:</span> {tips[tipFor]}
-		</p>
+	{#if info}
+		<div use:portal>
+			<StatInfoModal
+				which={info}
+				count={info === 'air' ? air.count : live.total}
+				bytes={info === 'air' ? air.bps : live.bytesTotal}
+				onclose={() => (info = null)}
+			/>
+		</div>
 	{/if}
 
 	<!-- Customizable dashboard -->

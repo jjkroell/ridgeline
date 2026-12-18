@@ -166,6 +166,15 @@ func describeAdmin(r *http.Request, b map[string]any, target string) string {
 		return "Deleted the account of " + target
 	case "POST /api/admin/claims":
 		return "Claimed node " + clip(bStr(b, "pubkey"), 12) + " as verified"
+	case "POST /api/admin/notices":
+		who := bStr(b, "name")
+		if who == "" {
+			who = "node " + clip(bStr(b, "pubkey"), 12)
+		}
+		if on, ok := bFlag(b, "on"); ok {
+			return onOff(on, "Put a “repeating advert” marker on "+who+" on the maps",
+				"Took the “repeating advert” marker off "+who)
+		}
 	case "POST /api/admin/sos/resolve":
 		return "Cleared the #sos alerts from " + bStr(b, "sender")
 	case "POST /api/admin/channels/remove":

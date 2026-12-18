@@ -28,6 +28,7 @@
 	import { consumeEdgeBack } from '$lib/mobile/edge-back';
 	import { syncAnalytics, trackWebGLOnce, analyticsInjected } from '$lib/analytics';
 	import AnnouncementModal from '$lib/components/AnnouncementModal.svelte';
+	import NodeNoticeModal from '$lib/components/NodeNoticeModal.svelte';
 	import CookieConsent from '$lib/components/CookieConsent.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import Tooltip from '$lib/components/Tooltip.svelte';
@@ -214,6 +215,8 @@
 
 <!-- App-wide "what's new" modal (self-guards on announce.open). -->
 <AnnouncementModal />
+<!-- Explanation behind an admin map notice on a node (self-guards on nodeNotices.open). -->
+<NodeNoticeModal />
 <!-- Cookie-consent banner (self-guards on consent.open); shown on desktop + /m. -->
 <CookieConsent />
 <!-- Row actions (press and hold on /m, right-click on desktop) + the "Copied" pop-up. -->

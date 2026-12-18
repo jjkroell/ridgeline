@@ -5,7 +5,8 @@
 	// healthy everywhere else. Found in memory on the server from its own receive
 	// times — observer clocks play no part. Shared by /admin and /m/admin.
 	import { auth } from '$lib/auth.svelte';
-	import { repeats, type Repeat } from '$lib/api';
+	import { repeats, notices as noticesApi, type Repeat } from '$lib/api';
+	import { nodeNotices } from '$lib/node-notices.svelte';
 	import { ago } from '$lib/format';
 
 	let { compact = false }: { compact?: boolean } = $props();
@@ -49,7 +50,7 @@
 		loading = true;
 		error = '';
 		try {
-			const r = await repeats.list();
+			const [r] = await Promise.all([repeats.list(), nodeNotices.load()]);
 			list = r.repeats;
 			ready = r.ready;
 			loaded = true;
@@ -64,6 +65,23 @@
 	});
 
 	const active = $derived(list.filter((r) => r.active).length);
+
+	// The map marker switch: puts a ring on the node on every map, which opens
+	// an explanation (NodeNoticeModal). Stays until switched off here or there.
+	let switching = $state('');
+	async function setMarker(r: Repeat, on: boolean) {
+		if (!r.nodeKey) return;
+		switching = r.nodeKey;
+		error = '';
+		try {
+			await noticesApi.set(auth.csrf, { pubkey: r.nodeKey, on, hash: r.hash, name: r.nodeName });
+			await nodeNotices.load();
+		} catch (e) {
+			error = `marker: ${(e as Error).message ?? e}`;
+		} finally {
+			switching = '';
+		}
+	}
 
 	// How long the packet has been heard over, in hours (at least a minute).
 	function spanH(r: Repeat): number {
@@ -152,10 +170,28 @@
 						{rate(r)} · {r.hops === 0 ? 'zero-hop' : `${r.hops} hops`} · hash <span class="font-mono">{r.hash}</span>
 					</div>
 					<div class="text-fg-faint mt-1 pl-5 text-xs">{diagnosis(r)}</div>
-					<div class="mt-1 pl-5">
+					<div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2 pl-5">
 						<button onclick={() => (expanded[r.hash] = !expanded[r.hash])} class="label hover:text-signal"
 							>{expanded[r.hash] ? 'hide' : 'show'} {r.observers.length} observer{r.observers.length === 1 ? '' : 's'}</button
 						>
+						{#if r.nodeKey}
+							{@const on = nodeNotices.has(r.nodeKey)}
+							<label class="ml-auto flex cursor-pointer items-center gap-2 text-xs {on ? 'text-fg' : 'text-fg-dim'}">
+								<button
+									type="button"
+									role="switch"
+									aria-checked={on}
+									aria-label="Show a marker on {what(r)} on every map"
+									disabled={switching === r.nodeKey}
+									onclick={() => setMarker(r, !on)}
+									class="relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 {on ? '' : 'bg-line'}"
+									style={on ? 'background:#ff9f0a' : ''}
+								>
+									<span class="absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform {on ? 'translate-x-4' : ''}"></span>
+								</button>
+								Marker on the maps{on ? ' (everyone sees it)' : ''}
+							</label>
+						{/if}
 					</div>
 					{#if expanded[r.hash]}
 						<div class="mt-1.5 flex flex-wrap gap-1.5 pl-5">

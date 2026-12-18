@@ -1,7 +1,9 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jjkroell/ridgeline/internal/analytics"
@@ -68,4 +70,118 @@ func (s *Server) nameRepeatObservers(list []analytics.Repeat) []analytics.Repeat
 		}
 	}
 	return list
+}
+
+// mapNotice is one marker for the maps: the node, where it is, and what the
+// tracker currently knows about it (nil once it has gone 24 h unheard — the
+// marker stays until an admin takes it off, saying so).
+type mapNotice struct {
+	store.NodeNotice
+	Name      string            `json:"name"`
+	Role      string            `json:"role,omitempty"`
+	Latitude  *float64          `json:"latitude,omitempty"`
+	Longitude *float64          `json:"longitude,omitempty"`
+	Repeat    *analytics.Repeat `json:"repeat,omitempty"`
+}
+
+// notices is GET /api/notices, polled by every open map. Memory only: the
+// notices and node list are cached and the tracker is in memory.
+func (s *Server) notices(w http.ResponseWriter, _ *http.Request) {
+	out := []mapNotice{}
+	list := s.store.NodeNotices()
+	if len(list) == 0 {
+		writeJSON(w, out)
+		return
+	}
+	nodes, err := s.cachedNodes()
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	byKey := make(map[string]*store.Node, len(nodes))
+	for i := range nodes {
+		byKey[strings.ToUpper(nodes[i].PublicKey)] = &nodes[i]
+	}
+	for _, n := range list {
+		node := byKey[n.PublicKey]
+		if node == nil || s.store.IsNodeBlocked(n.PublicKey) {
+			continue // scrubbed or quarantined since: nothing to put a marker on
+		}
+		mn := mapNotice{NodeNotice: n, Name: node.Name, Role: node.Role}
+		if node.HasLocation {
+			mn.Latitude, mn.Longitude = node.Latitude, node.Longitude
+		}
+		if n.Kind == store.NodeNoticeRepeating {
+			mn.Repeat = s.pickRepeat(s.nodeRepeats(n.PublicKey), n.Hash)
+		}
+		out = append(out, mn)
+	}
+	writeJSON(w, out)
+}
+
+// pickRepeat prefers the packet the notice was set for, else the node's
+// worst current one (a reboot loop's advert can change if the node changes).
+func (s *Server) pickRepeat(list []analytics.Repeat, hash string) *analytics.Repeat {
+	for i := range list {
+		if list[i].Hash == hash {
+			return &list[i]
+		}
+	}
+	if len(list) > 0 {
+		return &list[0]
+	}
+	return nil
+}
+
+// adminSetNotice is POST /api/admin/notices: {pubkey, on, hash?, name?}.
+// name is only for the admin log's wording.
+func (s *Server) adminSetNotice(w http.ResponseWriter, r *http.Request, actor store.User) {
+	var req struct {
+		PubKey string `json:"pubkey"`
+		On     *bool  `json:"on"`
+		Hash   string `json:"hash"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.On == nil || !isHexKey(req.PubKey) {
+		writeErr(w, http.StatusBadRequest, "bad request body")
+		return
+	}
+	pk := strings.ToUpper(req.PubKey)
+	if !*req.On {
+		if err := s.store.ClearNodeNotice(pk); err != nil {
+			s.fail(w, err)
+			return
+		}
+		writeJSON(w, map[string]bool{"on": false})
+		return
+	}
+	if ok, err := s.store.NodeExists(pk); err != nil {
+		s.fail(w, err)
+		return
+	} else if !ok {
+		writeErr(w, http.StatusNotFound, "no such node")
+		return
+	}
+	if len(req.Hash) > 16 || (req.Hash != "" && !isHexKey(req.Hash)) {
+		writeErr(w, http.StatusBadRequest, "bad hash")
+		return
+	}
+	n, err := s.store.SetNodeNotice(pk, store.NodeNoticeRepeating, req.Hash, actor.ID, time.Now())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, n)
+}
+
+// isHexKey: non-empty, hex only, no longer than a public key.
+func isHexKey(v string) bool {
+	if v == "" || len(v) > 64 {
+		return false
+	}
+	for _, c := range v {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
+			return false
+		}
+	}
+	return true
 }

@@ -290,6 +290,17 @@ CREATE TABLE IF NOT EXISTS sos_resolved (
 	resolved_at TEXT NOT NULL,             -- server time (RFC3339); alerts up to it are cleared
 	user_id     INTEGER NOT NULL DEFAULT 0 -- the admin who cleared it
 );
+-- Map notices an admin put on a node (node_notices.go): a marker on every map
+-- over the node that opens an explanation. kind says which (only "repeating"
+-- so far: its advert is being re-sent with identical bytes); hash is the
+-- packet it was about. One per node; deleting the row takes the marker off.
+CREATE TABLE IF NOT EXISTS node_notices (
+	pubkey  TEXT PRIMARY KEY,
+	kind    TEXT NOT NULL,
+	hash    TEXT NOT NULL DEFAULT '',
+	set_at  TEXT NOT NULL,
+	user_id INTEGER NOT NULL DEFAULT 0
+);
 -- Survey answers (api/survey.go): one row per submission, the answers as the
 -- server's own normalised JSON. user_id is 0 for a visitor who wasn't signed in.
 CREATE TABLE IF NOT EXISTS survey_responses (
@@ -457,6 +468,10 @@ type Store struct {
 	sosLastAlert string            // newest #sos message with an emergency word (RFC3339)
 	sosAlerts    []SOSAlertSender  // who sent the alerts in the last SOSAlertWindow (the maps ring them)
 	sosResolved  map[string]string // sender → when an admin cleared their ring (RFC3339)
+
+	// Map notices on nodes (node_notices.go), read on every map poll.
+	noticeMu sync.RWMutex
+	notices  map[string]NodeNotice
 
 	// season is the admin's seasonal-theme switch (site_settings "season"):
 	// "" = none chosen, follow each theme's dates; "none" = all off; else a theme id.
@@ -718,6 +733,10 @@ func Open(path string) (*Store, error) {
 	if err := s.loadSOSResolved(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: load sos resolved: %w", err)
+	}
+	if err := s.loadNodeNotices(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: load node notices: %w", err)
 	}
 	if err := s.loadSeason(); err != nil {
 		db.Close()

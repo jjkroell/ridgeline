@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import Seo from '$lib/components/Seo.svelte';
 	import maplibregl from 'maplibre-gl';
 	import { sosSpots, SosRings } from '$lib/sos-map';
+	import { NoticeRings } from '$lib/notice-map';
+	import { nodeNotices } from '$lib/node-notices.svelte';
 	import { sos } from '$lib/sos.svelte';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import type { FeatureCollection } from 'geojson';
@@ -33,6 +35,10 @@
 	// Pulsing red rings over the nodes of recent #sos alert senders.
 	let sosRings = $state<SosRings | null>(null);
 	$effect(() => sosRings?.update(sosSpots(allLocated, sos.ringAlerts)));
+	// Admin notices on nodes (repeating adverts): ring + explanation modal.
+	let noticeRings = $state<NoticeRings | null>(null);
+	$effect(() => noticeRings?.update(nodeNotices.list));
+	$effect(() => untrack(() => nodeNotices.watch()));
 	let webglOk = $state(true);
 	let fbBanner = $state(true); // WebGL-free banner open? (offsets the role filter below it)
 	let ready = false;
@@ -411,6 +417,7 @@
 		});
 		map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'bottom-right');
 		sosRings = new SosRings(map);
+		noticeRings = new NoticeRings(map);
 		map.on('load', () => {
 			map?.resize();
 			if (basemapHasHillshade(currentBasemap)) ensureHillshade(map!, basemapLight);

@@ -1608,3 +1608,23 @@ export interface RepeatsReport {
 export const repeats = {
   list: () => get<RepeatsReport>("/api/admin/repeats"),
 };
+
+/** A marker an admin put on a node for every map (GET /api/notices). */
+export interface MapNotice {
+  publicKey: string;
+  kind: 'repeating';
+  hash?: string;
+  setAt: string;
+  name: string;
+  role?: string;
+  latitude?: number;
+  longitude?: number;
+  /** What the server knows now; absent once it has gone 24 h unheard. */
+  repeat?: Repeat;
+}
+export const notices = {
+  list: () => get<MapNotice[]>("/api/notices"),
+  /** Admin: put the marker on a node, or take it off. `name` only words the admin log. */
+  set: (csrf: string, body: { pubkey: string; on: boolean; hash?: string; name?: string }) =>
+    mutate<unknown>("/api/admin/notices", "POST", csrf, body),
+};

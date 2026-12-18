@@ -1323,3 +1323,91 @@ body[data-edit-picking] [data-editable] p:not([class]) {
 body[data-edit-picking] [data-editable] p:not([class]):hover {
 	background: color-mix(in srgb, var(--color-signal) 10%, transparent);
 }
+
+/* Admin map notice on a node (lib/notice-map.ts): amber rings, distinct from
+   the #sos red. The ring is a button over the node dot — tapping the node opens
+   the explanation. Same colour on every theme. Quiet (stopped) = no pulse. */
+.notice-ring {
+	position: relative;
+	width: 0;
+	height: 0;
+	z-index: 2;
+}
+.notice-ring-hit {
+	position: absolute;
+	left: -14px;
+	top: -14px;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	cursor: pointer;
+	background: transparent;
+	padding: 0;
+}
+.notice-ring-hit span,
+.notice-ring-hit b {
+	position: absolute;
+	left: 4px;
+	top: 4px;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	border: 2.5px solid #ff9f0a;
+}
+.notice-ring-hit span {
+	animation: notice-ring 2.4s ease-out infinite;
+}
+.notice-ring-hit span + span {
+	animation-delay: 1.2s;
+}
+.notice-ring-hit b {
+	box-shadow: 0 0 10px rgb(255 159 10 / 0.7);
+}
+.notice-ring-quiet .notice-ring-hit span {
+	animation: none;
+	opacity: 0;
+}
+.notice-ring-quiet .notice-ring-hit b {
+	border-style: dashed;
+	box-shadow: none;
+}
+.notice-ring-label {
+	position: absolute;
+	top: 14px;
+	left: 0;
+	transform: translateX(-50%);
+	white-space: nowrap;
+	font: 600 10px/1 ui-sans-serif, system-ui, sans-serif;
+	letter-spacing: 0.02em;
+	color: #1c1300;
+	background: #ff9f0a;
+	border-radius: 999px;
+	padding: 4px 7px;
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+	cursor: pointer;
+}
+.notice-ring-label:hover {
+	background: #ffb340;
+}
+.notice-ring-quiet .notice-ring-label {
+	background: #8a6a3a;
+	color: #fff;
+}
+
+/* Own copy, so removing the #sos styles can't stop it. */
+@keyframes notice-ring {
+	from {
+		transform: scale(1);
+		opacity: 0.95;
+	}
+	to {
+		transform: scale(4);
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.notice-ring-hit span {
+		animation: none;
+		opacity: 0;
+	}
+}

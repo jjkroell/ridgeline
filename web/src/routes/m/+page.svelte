@@ -7,6 +7,7 @@
 	import { overview } from '$lib/overview.svelte';
 	import OverviewGrid from '$lib/components/widgets/OverviewGrid.svelte';
 	import OverviewCustomizer from '$lib/components/widgets/OverviewCustomizer.svelte';
+	import { packetsInAir, AIR_TIP } from '$lib/packets-in-air.svelte';
 
 	let stats = $state<Stats | null>(null);
 	let nodes = $state<Node[]>([]);
@@ -27,11 +28,17 @@
 	});
 
 	// See the desktop Overview: one live event per observer report.
-	let sessionTip = $state(false);
+	const air = packetsInAir(() => nodes);
+	let tipFor = $state('');
+	const tips: Record<string, string> = {
+		Session:
+			'Every packet report this browser has received from the live feed since you opened the page. Each observer that hears a packet sends its own report, so one packet can count many times. Resets when you reload.',
+		'In the air': AIR_TIP
+	};
 
 	const kpis = $derived([
 		{ label: 'Nodes', value: stats?.nodes ?? 0, accent: true },
-		{ label: 'Observers', value: stats?.observers ?? 0, accent: false },
+		{ label: 'In the air', value: air.count, accent: false },
 		{ label: 'Packets', value: stats?.observations ?? 0, accent: false },
 		{ label: 'Session', value: live.total, accent: false }
 	]);
@@ -71,7 +78,7 @@
 				{#if k.accent}<div class="from-signal/[0.08] absolute inset-0 bg-gradient-to-br to-transparent"></div>{/if}
 				<div class="relative">
 					<div class="label flex items-center gap-1.5">
-						{k.label}{#if k.label === 'Session'}<span class="text-fg-faint"><svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg></span>{/if}
+						{k.label}{#if tips[k.label]}<span class="text-fg-faint"><svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg></span>{/if}
 					</div>
 					<!-- Long counts (Packets runs to 8+ digits) shrink with the tile instead of clipping. -->
 					<div
@@ -83,12 +90,12 @@
 					</div>
 				</div>
 			{/snippet}
-			{#if k.label === 'Session'}
+			{#if tips[k.label]}
 				<button
 					type="button"
-					onclick={() => (sessionTip = !sessionTip)}
-					aria-expanded={sessionTip}
-					aria-controls="session-tip"
+					onclick={() => (tipFor = tipFor === k.label ? '' : k.label)}
+					aria-expanded={tipFor === k.label}
+					aria-controls="kpi-tip"
 					class="border-line/60 bg-panel @container relative overflow-hidden rounded-2xl border px-4 py-4 text-left"
 				>
 					{@render body()}
@@ -100,9 +107,9 @@
 			{/if}
 		{/each}
 	</div>
-	{#if sessionTip}
-		<p id="session-tip" class="text-fg-dim border-line/60 bg-panel mt-3 rounded-2xl border px-4 py-3 text-xs leading-relaxed">
-			<span class="text-fg font-600">Session:</span> Every packet report this browser has received from the live feed since you opened the page. Each observer that hears a packet sends its own report, so one packet can count many times. Resets when you reload.
+	{#if tipFor}
+		<p id="kpi-tip" class="text-fg-dim border-line/60 bg-panel mt-3 rounded-2xl border px-4 py-3 text-xs leading-relaxed">
+			<span class="text-fg font-600">{tipFor}:</span> {tips[tipFor]}
 		</p>
 	{/if}
 

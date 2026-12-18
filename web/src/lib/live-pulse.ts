@@ -252,6 +252,14 @@ export class PulseEngine {
 		return coords;
 	}
 
+	/** Comets flying at `now` — the live map's "animating now" — without
+	 *  computing any geometry, for counting off the map (Overview card). */
+	active(now: number): number {
+		this.anims = this.anims.filter((a) => now - a.born < a.dur + FADE);
+		this.ripples = this.ripples.filter((r) => now - r.born < RIPPLE_DUR);
+		return this.anims.length;
+	}
+
 	// Compute the geometry to render this frame. `arrivals` lists nodes the dot
 	// just reached (caller may play a sound per arrival).
 	frame(now: number): PulseFrame {

@@ -12,10 +12,12 @@
 	import { overview } from '$lib/overview.svelte';
 	import OverviewGrid from '$lib/components/widgets/OverviewGrid.svelte';
 	import OverviewCustomizer from '$lib/components/widgets/OverviewCustomizer.svelte';
+	import { packetsInAir, AIR_TIP } from '$lib/packets-in-air.svelte';
 
 	let stats = $state<Stats | null>(null);
 	let nodes = $state<Node[]>([]);
 	let error = $state<string | null>(null);
+	const air = packetsInAir(() => nodes);
 
 	async function refresh() {
 		try {
@@ -39,14 +41,14 @@
 
 	const cards: { label: string; value: number | undefined; accent: boolean; icon: string; tip?: string }[] = $derived([
 		{ label: 'Nodes', value: stats?.nodes, accent: true, icon: 'node' },
-		{ label: 'Observers', value: stats?.observers, accent: false, icon: 'eye' },
+		{ label: 'Packets in the air', value: air.count, accent: false, icon: 'wave', tip: AIR_TIP },
 		{ label: 'Observations', value: stats?.observations, accent: false, icon: 'pulse' },
 		{ label: 'Session Events', value: live.total, accent: false, icon: 'bolt', tip: SESSION_TIP }
 	]);
 
 	const icons: Record<string, string> = {
 		node: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v4m0 12v4M2 12h4m12 0h4',
-		eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z',
+		wave: 'M12 12h.01M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8',
 		pulse: 'M2 12h4l3 8 4-16 3 8h6',
 		bolt: 'M13 2 4 14h7l-1 8 9-12h-7z'
 	};

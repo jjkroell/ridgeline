@@ -9,6 +9,7 @@
 // it. Hides are cleared server-side when the admin takes the marker off.
 import { notices as noticesApi, type MapNotice } from './api';
 import { auth } from './auth.svelte';
+import { confirmer } from './confirm.svelte';
 
 const POLL_MS = 60_000;
 
@@ -93,3 +94,42 @@ class NodeNotices {
 }
 
 export const nodeNotices = new NodeNotices();
+
+/** Ask the admin before a marker goes on or off, saying exactly what will
+ *  happen — above all whether the node's owner gets an email — so a slip of
+ *  the finger can be backed out of before anything is sent or shown. */
+export async function confirmMarkerChange(o: {
+	name: string;
+	on: boolean;
+	/** Has a verified owner on Ridgeline (they get emailed). */
+	claimed: boolean;
+	/** Still repeating right now. */
+	active?: boolean;
+}): Promise<boolean> {
+	const parts: string[] = [];
+	if (o.on) {
+		parts.push(`Everyone will see a marker on ${o.name} on the maps, with an explanation of what's wrong.`);
+		parts.push(
+			o.claimed
+				? 'Its owner will be emailed now to let them know, and again when the marker comes off.'
+				: 'Nobody has claimed this node on Ridgeline, so no one is emailed.'
+		);
+	} else {
+		parts.push(`The marker comes off ${o.name} on everyone's maps.`);
+		if (o.claimed) {
+			parts.push(
+				o.active
+					? "Its owner will be emailed that the marker is off. It's still repeating right now, so the email will say it may still need a look."
+					: 'Its owner will be emailed that it looks fixed.'
+			);
+		} else {
+			parts.push('Nobody has claimed this node, so no one is emailed.');
+		}
+	}
+	return confirmer.ask({
+		title: o.on ? `Put a marker on ${o.name}?` : `Take the marker off ${o.name}?`,
+		message: parts.join(' '),
+		confirmLabel: o.on ? (o.claimed ? 'Put it on and email the owner' : 'Put the marker on') : o.claimed ? 'Take it off and email the owner' : 'Take it off',
+		cancelLabel: 'Cancel'
+	});
+}

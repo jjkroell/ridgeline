@@ -5,8 +5,9 @@
 	// evidence. Admins also get "Take the marker off". Mounted once in the root
 	// layout; self-guards on nodeNotices.open.
 	import Modal from './Modal.svelte';
-	import { nodeNotices } from '$lib/node-notices.svelte';
-	import { notices as noticesApi } from '$lib/api';
+	import { nodeNotices, confirmMarkerChange } from '$lib/node-notices.svelte';
+	import { notices as noticesApi, claims } from '$lib/api';
+	import { confirmer } from '$lib/confirm.svelte';
 	import { auth } from '$lib/auth.svelte';
 	import { ago } from '$lib/format';
 	import { copyText } from '$lib/mobile/context-menu.svelte';
@@ -57,6 +58,10 @@
 		busy = true;
 		err = '';
 		try {
+			// Ownership is public (the node page shows it); asked now so the
+			// confirmation can say whether the owner will be emailed.
+			const owned = await claims.status(n.publicKey).then((c) => !!c.owner, () => true);
+			if (!(await confirmMarkerChange({ name: n.name, on: false, claimed: owned, active: !!r?.active }))) return;
 			await noticesApi.set(auth.csrf, { pubkey: n.publicKey, on: false, name: n.name });
 			await nodeNotices.load();
 			nodeNotices.close();
@@ -69,7 +74,8 @@
 </script>
 
 {#if n}
-	<Modal onclose={() => nodeNotices.close()}>
+	<!-- Escape belongs to the confirmation while it's open, not to this. -->
+	<Modal onclose={() => nodeNotices.close()} closeOnEscape={!confirmer.state.open}>
 		<div class="border-line/70 flex items-center gap-3 border-b px-6 py-4">
 			<span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style="background:#ff9f0a"></span>
 			<div class="min-w-0">

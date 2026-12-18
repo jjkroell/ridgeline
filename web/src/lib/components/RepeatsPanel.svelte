@@ -6,7 +6,7 @@
 	// times — observer clocks play no part. Shared by /admin and /m/admin.
 	import { auth } from '$lib/auth.svelte';
 	import { repeats, notices as noticesApi, type Repeat } from '$lib/api';
-	import { nodeNotices } from '$lib/node-notices.svelte';
+	import { nodeNotices, confirmMarkerChange } from '$lib/node-notices.svelte';
 	import { ago } from '$lib/format';
 
 	let { compact = false }: { compact?: boolean } = $props();
@@ -71,6 +71,7 @@
 	let switching = $state('');
 	async function setMarker(r: Repeat, on: boolean) {
 		if (!r.nodeKey) return;
+		if (!(await confirmMarkerChange({ name: what(r), on, claimed: !!r.claimed, active: r.active }))) return;
 		switching = r.nodeKey;
 		error = '';
 		try {

@@ -145,6 +145,9 @@ type Repeat struct {
 	DestHash   string `json:"destHash,omitempty"`
 
 	Observers []RepeatObserver `json:"observers"`
+	// Claimed: the node has a verified owner on Ridgeline (filled by the API,
+	// not the tracker) — so turning its map marker on or off emails them.
+	Claimed bool `json:"claimed,omitempty"`
 }
 
 // RepeatObserver is one observer's view of a repeating packet.

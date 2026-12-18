@@ -63,6 +63,11 @@ func (s *Server) nameRepeatObservers(list []analytics.Repeat) []analytics.Repeat
 		names[o.ID] = o.Name
 	}
 	for i := range list {
+		if list[i].NodeKey != "" {
+			if _, owned, err := s.store.NodeOwner(list[i].NodeKey); err == nil {
+				list[i].Claimed = owned
+			}
+		}
 		for j := range list[i].Observers {
 			if n := names[list[i].Observers[j].ID]; n != "" {
 				list[i].Observers[j].Name = n

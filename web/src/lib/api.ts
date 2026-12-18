@@ -1599,6 +1599,8 @@ export interface Repeat {
   sourceHash?: string;
   destHash?: string;
   observers: RepeatObserver[];
+  /** Has a verified owner (admin list only): the marker switch emails them. */
+  claimed?: boolean;
 }
 export interface RepeatsReport {
   ready: boolean;

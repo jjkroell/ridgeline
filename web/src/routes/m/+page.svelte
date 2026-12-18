@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { api, type Stats, type Node } from '$lib/api';
 	import { live } from '$lib/live.svelte';
-	import { ago, fmtNum } from '$lib/format';
+	import { ago, fmtNum, fmtBytes } from '$lib/format';
 	import { overview } from '$lib/overview.svelte';
 	import OverviewGrid from '$lib/components/widgets/OverviewGrid.svelte';
 	import OverviewCustomizer from '$lib/components/widgets/OverviewCustomizer.svelte';
@@ -32,15 +32,15 @@
 	let tipFor = $state('');
 	const tips: Record<string, string> = {
 		Session:
-			'Every packet report this browser has received from the live feed since you opened the page. Each observer that hears a packet sends its own report, so one packet can count many times. Resets when you reload.',
+			'Every packet report this browser has received from the live feed since you opened the page. Each observer that hears a packet sends its own report, so one packet can count many times. The size underneath counts each packet once, at its real size on the air. Resets when you reload.',
 		'In the air': AIR_TIP
 	};
 
 	const kpis = $derived([
-		{ label: 'Nodes', value: stats?.nodes ?? 0, accent: true },
-		{ label: 'In the air', value: air.count, accent: false },
-		{ label: 'Packets', value: stats?.observations ?? 0, accent: false },
-		{ label: 'Session', value: live.total, accent: false }
+		{ label: 'Nodes', value: stats?.nodes ?? 0, accent: true, sub: '' },
+		{ label: 'In the air', value: air.count, accent: false, sub: `${fmtBytes(air.bps)}/s` },
+		{ label: 'Packets', value: stats?.observations ?? 0, accent: false, sub: '' },
+		{ label: 'Session', value: live.total, accent: false, sub: fmtBytes(live.bytesTotal) }
 	]);
 </script>
 
@@ -88,6 +88,7 @@
 					>
 						{fmtNum(k.value)}
 					</div>
+					{#if k.sub}<div class="text-fg-dim tnum mt-0.5 font-mono text-[0.68rem]">{k.sub}</div>{/if}
 				</div>
 			{/snippet}
 			{#if tips[k.label]}

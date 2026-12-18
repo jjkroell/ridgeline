@@ -3,7 +3,7 @@
 	import Seo from '$lib/components/Seo.svelte';
 	import { api, type Stats, type Node } from '$lib/api';
 	import { live } from '$lib/live.svelte';
-	import { ago, fmtNum } from '$lib/format';
+	import { ago, fmtNum, fmtBytes } from '$lib/format';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import Tooltip from '$lib/components/Tooltip.svelte';
 	import { isSearchCrawler } from '$lib/crawler';
@@ -37,13 +37,13 @@
 	// One live event per observer report, so a packet heard by many observers
 	// counts many times; people asked why it climbs so fast.
 	const SESSION_TIP =
-		'Every packet report this browser has received from the live feed since you opened the page. Each observer that hears a packet sends its own report, so one packet can count many times. Resets when you reload.';
+		'Every packet report this browser has received from the live feed since you opened the page. Each observer that hears a packet sends its own report, so one packet can count many times. The size underneath counts each packet once, at its real size on the air. Resets when you reload.';
 
-	const cards: { label: string; value: number | undefined; accent: boolean; icon: string; tip?: string }[] = $derived([
+	const cards: { label: string; value: number | undefined; accent: boolean; icon: string; tip?: string; sub?: string }[] = $derived([
 		{ label: 'Nodes', value: stats?.nodes, accent: true, icon: 'node' },
-		{ label: 'Packets in the air', value: air.count, accent: false, icon: 'wave', tip: AIR_TIP },
+		{ label: 'Packets in the air', value: air.count, accent: false, icon: 'wave', tip: AIR_TIP, sub: `${fmtBytes(air.bps)}/s` },
 		{ label: 'Observations', value: stats?.observations, accent: false, icon: 'pulse' },
-		{ label: 'Session Events', value: live.total, accent: false, icon: 'bolt', tip: SESSION_TIP }
+		{ label: 'Session Events', value: live.total, accent: false, icon: 'bolt', tip: SESSION_TIP, sub: fmtBytes(live.bytesTotal) }
 	]);
 
 	const icons: Record<string, string> = {
@@ -123,6 +123,9 @@
 					<div class="font-display tnum mt-3 text-[clamp(1.25rem,13cqw,2.25rem)] leading-tight font-700 {c.accent ? 'text-signal glow-signal' : 'text-fg'}">
 						{c.value === undefined ? '—' : fmtNum(c.value)}
 					</div>
+					{#if c.sub}
+						<div class="text-fg-dim tnum mt-1 font-mono text-xs">{c.sub}</div>
+					{/if}
 				</div>
 			</div>
 		{/each}

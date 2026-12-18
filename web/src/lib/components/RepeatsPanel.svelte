@@ -177,7 +177,10 @@
 						>
 						{#if r.nodeKey}
 							{@const on = nodeNotices.has(r.nodeKey)}
-							<label class="ml-auto flex cursor-pointer items-center gap-2 text-xs {on ? 'text-fg' : 'text-fg-dim'}">
+							<!-- Switch last, at the right edge, so the text changing length
+							     grows leftward and the switch itself never moves. -->
+							<label class="ml-auto flex basis-full cursor-pointer items-center justify-end gap-2 text-xs sm:basis-auto {on ? 'text-fg' : 'text-fg-dim'}">
+								<span class="text-right">Marker on the maps{on ? ' (everyone sees it)' : ''}</span>
 								<button
 									type="button"
 									role="switch"
@@ -190,7 +193,6 @@
 								>
 									<span class="absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform {on ? 'translate-x-4' : ''}"></span>
 								</button>
-								Marker on the maps{on ? ' (everyone sees it)' : ''}
 							</label>
 						{/if}
 					</div>

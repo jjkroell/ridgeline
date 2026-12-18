@@ -57,7 +57,7 @@
 			)}
 			{@render part(
 				'Bytes per second',
-				'How much is being sent over the air, averaged over the last 30 seconds (or since you opened the page, if that is shorter). Every packet and every relay of it counts once, at its real size, however many observers heard it. Unlike the number above, it includes every kind of packet and packets that can\'t be drawn on the map.'
+				'How much is being sent over the air, averaged over the last 15 seconds (or since you opened the page, if that is shorter). Every packet and every relay of it counts once, at its real size, however many observers heard it. Unlike the number above, it includes every kind of packet and packets that can\'t be drawn on the map.'
 			)}
 			{@render part(
 				'Why it is so much more than people send',

@@ -12,7 +12,7 @@ const MAX_EVENTS = 5000;
 // Per-minute packet counts are kept apart from that buffer, which on a busy
 // mesh (each packet heard by many observers) holds only a minute or two.
 const KEEP_MINUTES = 16;
-const BPS_WINDOW_MS = 30_000;
+const BPS_WINDOW_MS = 15_000;
 
 /** A collapsed set of related live events shown as one feed row. */
 export interface LiveGroup {
@@ -160,7 +160,7 @@ class LiveFeed {
 		}
 	}
 
-	/** Average bytes per second of distinct transmissions over the last 30 seconds
+	/** Average bytes per second of distinct transmissions over the last 15 seconds
 	 *  (or since the feed connected, if that is shorter). */
 	bytesPerSec(now = performance.now()): number {
 		if (!this.#firstLive) return 0;

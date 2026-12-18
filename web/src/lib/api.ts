@@ -1652,3 +1652,55 @@ export const notices = {
   setHidden: (csrf: string, pubkey: string, hidden: boolean) =>
     mutate<unknown>("/api/account/notice-hides", "POST", csrf, { pubkey, hidden }),
 };
+
+/** One reason a device is on the mesh health meter. */
+export interface HealthCause {
+  /** "loop": re-sending the same packet; "adverts": advertising far too often. */
+  code: 'loop' | 'adverts';
+  text: string;
+}
+/** A device hurting the mesh. publicKey/name are only public once an admin named it. */
+export interface HealthDevice {
+  publicKey?: string;
+  name?: string;
+  role?: string;
+  /** red: hurting the mesh now; amber: worth a look. */
+  band: 'red' | 'amber';
+  causes: HealthCause[];
+  /** Extra transmissions in the last hour. */
+  perHour: number;
+  /** Share of an hour of channel time they cost, where heard. */
+  channelPct: number;
+  lastSeen: string;
+  named: boolean;
+  /** Admin view only: it has a verified owner. */
+  claimed?: boolean;
+}
+export interface HealthFactor {
+  label: string;
+  points: number;
+  detail: string;
+}
+/** GET /api/mesh-health. */
+export interface MeshHealth {
+  generatedAt: string;
+  ready: boolean;
+  score: number;
+  band: 'green' | 'amber' | 'red' | '';
+  label: string;
+  utilPct: number;
+  utilKnown: boolean;
+  wastePct: number;
+  factors: HealthFactor[];
+  devices: HealthDevice[];
+  red: number;
+  amber: number;
+}
+export const meshHealth = {
+  get: () => get<MeshHealth>("/api/mesh-health"),
+  /** Admin: every device, named. */
+  admin: () => get<MeshHealth>("/api/admin/mesh-health"),
+  /** Admin: let a device be named on the public meter, or stop. `name` only words the admin log. */
+  setNamed: (csrf: string, body: { pubkey: string; on: boolean; name?: string }) =>
+    mutate<unknown>("/api/admin/mesh-health/name", "POST", csrf, body),
+};

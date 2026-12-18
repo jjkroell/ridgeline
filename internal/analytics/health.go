@@ -1,0 +1,366 @@
+package analytics
+
+import (
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jjkroell/ridgeline/internal/store"
+)
+
+// Mesh health meter: one 0–100 score with traffic-light bands, and the devices
+// that are actively hurting the mesh, each with a plain-words cause.
+//
+// What counts as "hurting", and why only these. Tuned 2026-12-18 on a copy of
+// the dev database (7 days, 4.1M receptions):
+//   - Re-sending one packet with identical bytes (RepeatTracker, "rapid"): a
+//     node stuck in a loop, usually rebooting. NO Badges did ~70 an hour.
+//   - Advertising far too often. Over that week no node sent more than 8 flood
+//     adverts a day or 3 in an hour; MeshCore's own minimum flood interval is
+//     3 h. The bar is set at several times the busiest normal node.
+//
+// Looked at and left out, because they are not one device's fault:
+//   - A repeater showing up twice in one packet's path (a flood that came back
+//     round a loop of repeaters after the first one forgot it). Real, but at
+//     most ~0.2% of what any repeater relays: the mesh's shape, not a fault.
+//   - Unscoped flood relaying: nearly every repeater does it; this mesh does
+//     not use region scoping.
+//   - Hash-ID collisions and clocks that are off: they confuse analysis, not
+//     the radio channel.
+//
+// Everything is read from memory (the repeat tracker, the analytics snapshot,
+// one short channel-use scan every few minutes), never per request.
+
+// Band thresholds on the score.
+const (
+	healthGreenMin = 75
+	healthAmberMin = 45
+)
+
+// Device rules. See the type comment for where the numbers come from.
+const (
+	// Adverts (all kinds) in the 6 h analytics window. The busiest normal node
+	// sent ~24 a day (8 flood + zero-hop), so ~6 in 6 h.
+	advertsAmber6h = 12
+	advertsRed6h   = 24
+	// Adverts in any single hour of that window. Normal peaks at 3 (5 for a
+	// companion whose owner tapped Advert a few times).
+	advertsAmberHour = 6
+	advertsRedHour   = 10
+	// A loop counts as current if heard in the last hour.
+	loopCurrent = time.Hour
+	// advertBytes: a typical advert with a name and position, for the channel
+	// time an extra advert costs.
+	advertBytes = 110
+)
+
+// HealthCause is one reason a device is listed.
+type HealthCause struct {
+	// Code: "loop" (re-sending the same packet) or "adverts" (advertising far
+	// too often).
+	Code string `json:"code"`
+	// Text is a short plain-words explanation, safe to show anyone.
+	Text string `json:"text"`
+}
+
+// HealthDevice is a node that is hurting the mesh.
+type HealthDevice struct {
+	// PublicKey and Name are blanked on the public endpoint unless an admin
+	// has confirmed the device may be named (Named).
+	PublicKey string `json:"publicKey,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Role      string `json:"role,omitempty"`
+	// Band: "red" (hurting the mesh now) or "amber" (worth a look: it was, or
+	// it is borderline).
+	Band   string        `json:"band"`
+	Causes []HealthCause `json:"causes"`
+	// PerHour is the transmissions it put out in the last hour that it should
+	// not have (repeats, or adverts beyond normal).
+	PerHour int `json:"perHour"`
+	// ChannelPct is the share of an hour of channel time those cost, where
+	// they are heard.
+	ChannelPct float64   `json:"channelPct"`
+	LastSeen   time.Time `json:"lastSeen"`
+	// Named: an admin confirmed it can be named publicly.
+	Named bool `json:"named"`
+	// Claimed: it has a verified owner (admin view only).
+	Claimed bool `json:"claimed,omitempty"`
+}
+
+// HealthFactor is one line of "why this score".
+type HealthFactor struct {
+	Label string `json:"label"`
+	// Points taken off the score (0 = no effect).
+	Points int    `json:"points"`
+	Detail string `json:"detail"`
+}
+
+// MeshHealth is the meter.
+type MeshHealth struct {
+	GeneratedAt time.Time `json:"generatedAt"`
+	// Ready is false until the repeat tracker and analytics have loaded after
+	// a restart.
+	Ready bool `json:"ready"`
+	Score int  `json:"score"`
+	// Band: "green", "amber" or "red"; Label words it.
+	Band  string `json:"band"`
+	Label string `json:"label"`
+	// UtilPct is the median observer's busy channel time over the last hour;
+	// UtilKnown false when it could not be measured.
+	UtilPct   float64 `json:"utilPct"`
+	UtilKnown bool    `json:"utilKnown"`
+	// WastePct is channel time the listed devices cost in the last hour,
+	// summed (each where it is heard most).
+	WastePct float64        `json:"wastePct"`
+	Factors  []HealthFactor `json:"factors"`
+	Devices  []HealthDevice `json:"devices"`
+	Red      int            `json:"red"`
+	Amber    int            `json:"amber"`
+}
+
+// HealthInputs is what one evaluation reads, all from memory.
+type HealthInputs struct {
+	Now     time.Time
+	Repeats []Repeat
+	// RepeatsReady: the repeat tracker has finished its startup backfill.
+	RepeatsReady bool
+	// Details is the analytics snapshot (6 h advert window), by public key.
+	Details map[string]*NodeDetail
+	Nodes   []store.Node
+	// UtilPct: median observer channel use over the last hour (-1 = unknown).
+	UtilPct float64
+	Radio   RadioParams
+}
+
+// EvaluateHealth scores the mesh and lists the devices hurting it. Pure.
+func EvaluateHealth(in HealthInputs) MeshHealth {
+	h := MeshHealth{GeneratedAt: in.Now.UTC(), Ready: in.RepeatsReady && in.Details != nil,
+		Factors: []HealthFactor{}, Devices: []HealthDevice{}}
+	byKey := make(map[string]store.Node, len(in.Nodes))
+	for _, n := range in.Nodes {
+		byKey[strings.ToUpper(n.PublicKey)] = n
+	}
+	devs := map[string]*HealthDevice{}
+	dev := func(pk string) *HealthDevice {
+		pk = strings.ToUpper(pk)
+		d := devs[pk]
+		if d == nil {
+			n := byKey[pk]
+			d = &HealthDevice{PublicKey: pk, Name: n.Name, Role: n.Role}
+			devs[pk] = d
+		}
+		return d
+	}
+	advertAir := Airtime(advertBytes, in.Radio)
+
+	// Loops: a node's own advert re-sent with identical bytes. Only adverts
+	// name their sender; a repeating direct message carries one byte of each
+	// key, which is a shortlist, not a device.
+	for _, r := range in.Repeats {
+		if r.NodeKey == "" || r.Kind != "rapid" {
+			continue
+		}
+		current := in.Now.Sub(r.LastSeen) <= loopCurrent && r.PerHour > 0
+		d := dev(r.NodeKey)
+		if d.Name == "" {
+			d.Name = r.NodeName
+		}
+		band := "amber"
+		if current {
+			band = "red"
+			d.PerHour += r.PerHour
+			bytes := r.Bytes
+			if bytes <= 0 {
+				bytes = advertBytes
+			}
+			d.ChannelPct += float64(r.PerHour) * Airtime(bytes, in.Radio) / 3.6e6 * 100
+		}
+		raise(d, band)
+		d.LastSeen = later(d.LastSeen, r.LastSeen)
+		text := "Sending the same packet over and over"
+		if current {
+			text += " (" + itoa(r.PerHour) + " in the last hour)"
+		} else {
+			text += " earlier today, up to " + itoa(r.MaxPerHour) + " an hour; quiet for now"
+		}
+		if r.ClockUnset {
+			text += ". Each copy carries the clock a node has just after starting up, so it is most likely restarting in a loop: often a failing battery, solar or power supply."
+		} else {
+			text += ". Usually a node stuck restarting or a fault in its firmware."
+		}
+		addCause(d, HealthCause{Code: "loop", Text: text})
+	}
+
+	// Adverts far too often.
+	for pk, nd := range in.Details {
+		if nd == nil || len(nd.Activity) == 0 {
+			continue
+		}
+		total, peak := 0, 0
+		for _, c := range nd.Activity {
+			total += c
+			peak = max(peak, c)
+		}
+		lastHour := nd.Activity[len(nd.Activity)-1]
+		band := ""
+		switch {
+		case total >= advertsRed6h || peak >= advertsRedHour:
+			band = "red"
+		case total >= advertsAmber6h || peak >= advertsAmberHour:
+			band = "amber"
+		}
+		if band == "" {
+			continue
+		}
+		d := dev(pk)
+		if d.hasCause("loop") {
+			continue // the same transmissions, already explained
+		}
+		if band == "red" && lastHour == 0 && total < advertsRed6h {
+			band = "amber" // a burst that has stopped
+		}
+		raise(d, band)
+		if extra := lastHour - 1; extra > 0 {
+			d.PerHour += extra
+			d.ChannelPct += float64(extra) * advertAir / 3.6e6 * 100
+		}
+		if t := parseTime(nd.LastHeard); !t.IsZero() {
+			d.LastSeen = later(d.LastSeen, t)
+		}
+		addCause(d, HealthCause{Code: "adverts", Text: "Advertising far more often than normal: " + itoa(total) +
+			" adverts in the last 6 hours, up to " + itoa(peak) + " in one hour. Most nodes send a few a day. " +
+			"Usually an advert interval set too short, or an app or script sending them."})
+	}
+
+	for _, d := range devs {
+		if d.Band == "" {
+			continue
+		}
+		h.Devices = append(h.Devices, *d)
+		h.WastePct += d.ChannelPct
+		if d.Band == "red" {
+			h.Red++
+		} else {
+			h.Amber++
+		}
+	}
+	sort.Slice(h.Devices, func(i, j int) bool {
+		a, b := h.Devices[i], h.Devices[j]
+		if a.Band != b.Band {
+			return a.Band == "red"
+		}
+		if a.PerHour != b.PerHour {
+			return a.PerHour > b.PerHour
+		}
+		return a.PublicKey < b.PublicKey
+	})
+
+	// The score.
+	score := 100.0
+	if in.UtilPct >= 0 {
+		h.UtilPct, h.UtilKnown = in.UtilPct, true
+		p := 0.0
+		switch {
+		case in.UtilPct >= 12:
+			p = min(50, 30+(in.UtilPct-12)*2.5)
+		case in.UtilPct >= 6:
+			p = (in.UtilPct - 6) / 6 * 25
+		}
+		score -= p
+		h.Factors = append(h.Factors, HealthFactor{Label: "Channel use", Points: int(p + 0.5),
+			Detail: fmt1(in.UtilPct) + "% of the last hour was busy (median observer). LoRa starts losing packets to collisions past about 10%."})
+	} else {
+		h.Factors = append(h.Factors, HealthFactor{Label: "Channel use", Detail: "Not measured yet."})
+	}
+	wp := min(30, h.WastePct*10)
+	score -= wp
+	h.Factors = append(h.Factors, HealthFactor{Label: "Wasted airtime", Points: int(wp + 0.5),
+		Detail: fmt1(h.WastePct) + "% of an hour's channel time spent on the listed devices' extra transmissions."})
+	dp := min(40, float64(h.Red)*8) + min(12, float64(h.Amber)*3)
+	score -= dp
+	h.Factors = append(h.Factors, HealthFactor{Label: "Devices", Points: int(dp + 0.5),
+		Detail: itoa(h.Red) + " hurting the mesh now, " + itoa(h.Amber) + " worth a look."})
+
+	h.Score = int(max(0, min(100, score)) + 0.5)
+	switch {
+	case h.Score >= healthGreenMin:
+		h.Band, h.Label = "green", "Healthy"
+	case h.Score >= healthAmberMin:
+		h.Band, h.Label = "amber", "Strained"
+	default:
+		h.Band, h.Label = "red", "Unhealthy"
+	}
+	return h
+}
+
+func raise(d *HealthDevice, band string) {
+	if band == "red" || d.Band == "" {
+		d.Band = band
+	}
+}
+
+func addCause(d *HealthDevice, c HealthCause) {
+	if !d.hasCause(c.Code) {
+		d.Causes = append(d.Causes, c)
+	}
+}
+
+func (d *HealthDevice) hasCause(code string) bool {
+	for _, c := range d.Causes {
+		if c.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+func itoa(n int) string { return ftoa(float64(n)) }
+
+func fmt1(f float64) string { return ftoa(float64(int(f*10+0.5)) / 10) }
+
+// HealthMonitor holds the latest evaluation for the API.
+type HealthMonitor struct {
+	mu   sync.RWMutex
+	last MeshHealth
+	set  bool
+}
+
+// NewHealthMonitor returns an empty monitor (Get reports not ready).
+func NewHealthMonitor() *HealthMonitor { return &HealthMonitor{} }
+
+// Set stores an evaluation.
+func (m *HealthMonitor) Set(h MeshHealth) {
+	m.mu.Lock()
+	m.last, m.set = h, true
+	m.mu.Unlock()
+}
+
+// Get returns a copy of the latest evaluation; ok is false before the first.
+func (m *HealthMonitor) Get() (MeshHealth, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	h := m.last
+	h.Devices = append([]HealthDevice(nil), m.last.Devices...)
+	h.Factors = append([]HealthFactor(nil), m.last.Factors...)
+	return h, m.set
+}
+
+// Details returns the current per-node snapshot (shared pointers: read only)
+// and whether one has been computed yet.
+func (e *Engine) Details() (map[string]*NodeDetail, bool) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	out := make(map[string]*NodeDetail, len(e.details))
+	for k, v := range e.details {
+		out[k] = v
+	}
+	return out, !e.generatedAt.IsZero()
+}

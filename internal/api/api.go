@@ -61,6 +61,8 @@ type Server struct {
 	activity  *analytics.ActivityIndex
 	// repeats finds packets re-sent with identical bytes (see repeats.go).
 	repeats *analytics.RepeatTracker
+	// health is the mesh health meter (mesh_health.go).
+	meshHealthMon *analytics.HealthMonitor
 	up        websocket.Upgrader
 	analytics *analytics.Engine
 	keyChal   *keyChallengeStore // pending private-key ownership challenges
@@ -203,6 +205,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/nodes", s.nodes)
 	mux.HandleFunc("GET /api/nodes/{pubkey}", s.nodeDetail)
 	mux.HandleFunc("GET /api/notices", s.notices)
+	mux.HandleFunc("GET /api/mesh-health", s.meshHealth)
 	mux.HandleFunc("GET /api/account/notice-hides", s.requireUser(s.noticeHides))
 	mux.HandleFunc("POST /api/account/notice-hides", s.requireUser(s.setNoticeHide))
 	mux.HandleFunc("GET /api/nodes/{pubkey}/history", s.nodeHistory)
@@ -338,6 +341,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/admin/detect", s.requireAdminUser(s.adminDetect))
 	mux.HandleFunc("GET /api/admin/repeats", s.requireAdminUser(s.adminRepeats))
 	mux.HandleFunc("POST /api/admin/notices", s.requireAdminUser(s.adminSetNotice))
+	mux.HandleFunc("GET /api/admin/mesh-health", s.requireAdminUser(s.adminMeshHealth))
+	mux.HandleFunc("POST /api/admin/mesh-health/name", s.requireAdminUser(s.adminSetHealthNamed))
 	mux.HandleFunc("GET /api/admin/blocklist", s.requireAdminUser(s.adminBlocklist))
 	mux.HandleFunc("POST /api/admin/block", s.requireAdminUser(s.adminBlock))
 	mux.HandleFunc("DELETE /api/admin/block", s.requireAdminUser(s.adminUnblock))

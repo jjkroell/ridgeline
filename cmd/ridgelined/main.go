@@ -342,6 +342,9 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	apiServer.SetActivityIndex(activity)
 	go runActivityIndex(ctx, st, activity, log)
 	go runRepeatTracker(ctx, st, repeats, log)
+	meshHealth := analytics.NewHealthMonitor()
+	apiServer.SetHealthMonitor(meshHealth)
+	go runMeshHealth(ctx, st, engine, repeats, meshHealth, log)
 	go loadSOSAlert(ctx, st, log)
 	go runSOSRetirement(ctx, st, log)
 	go apiServer.WatchSuggestions(ctx)
@@ -1037,6 +1040,61 @@ func runRepeatTracker(ctx context.Context, st *store.Store, t *analytics.RepeatT
 			return
 		case <-tick.C:
 			t.Evaluate(time.Now())
+		}
+	}
+}
+
+// runMeshHealth re-scores the mesh health meter every minute from memory (the
+// repeat tracker and the analytics snapshot). Channel use needs one short scan
+// of the last hour, so it is refreshed every 5 minutes only.
+func runMeshHealth(ctx context.Context, st *store.Store, engine *analytics.Engine, repeats *analytics.RepeatTracker,
+	m *analytics.HealthMonitor, log *slog.Logger) {
+	util, utilAt := -1.0, time.Time{}
+	lastBand := ""
+	eval := func() {
+		now := time.Now()
+		nodes, err := st.ListNodes()
+		if err != nil {
+			log.Warn("mesh health: list nodes", "err", err)
+			return
+		}
+		if now.Sub(utilAt) >= 5*time.Minute {
+			cutoff := now.Add(-time.Hour).UTC().Format(time.RFC3339Nano)
+			if ma, err := analytics.MeshSummary(st, nodes, cutoff, 0, analytics.DefaultRadio(), 10); err != nil {
+				log.Warn("mesh health: channel use", "err", err)
+			} else {
+				util, utilAt = ma.KPIs.ChannelUtilPct, now
+			}
+		}
+		list, _, ready := repeats.Repeats()
+		details, ok := engine.Details()
+		if !ok {
+			details = nil
+		}
+		h := analytics.EvaluateHealth(analytics.HealthInputs{Now: now, Repeats: list, RepeatsReady: ready,
+			Details: details, Nodes: nodes, UtilPct: util, Radio: analytics.DefaultRadio()})
+		m.Set(h)
+		if h.Ready && h.Band != lastBand {
+			log.Info("mesh health", "band", h.Band, "score", h.Score, "red", h.Red, "amber", h.Amber,
+				"utilPct", h.UtilPct, "wastePct", h.WastePct)
+			lastBand = h.Band
+		}
+	}
+	// Let the analytics snapshot and the repeat tracker's backfill start first.
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(30 * time.Second):
+	}
+	eval()
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			eval()
 		}
 	}
 }

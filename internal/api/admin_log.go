@@ -166,6 +166,16 @@ func describeAdmin(r *http.Request, b map[string]any, target string) string {
 		return "Deleted the account of " + target
 	case "POST /api/admin/claims":
 		return "Claimed node " + clip(bStr(b, "pubkey"), 12) + " as verified"
+	case "POST /api/admin/mesh-health/name":
+		who := bStr(b, "name")
+		if who == "" {
+			who = "node " + clip(bStr(b, "pubkey"), 12)
+		}
+		if on, ok := bFlag(b, "on"); ok {
+			return onOff(on, "Named "+who+" on the public mesh health meter",
+				"Stopped naming "+who+" on the public mesh health meter")
+		}
+		return "Changed mesh health naming for " + who
 	case "POST /api/admin/notices":
 		who := bStr(b, "name")
 		if who == "" {

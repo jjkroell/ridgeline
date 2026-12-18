@@ -301,6 +301,13 @@ CREATE TABLE IF NOT EXISTS node_notices (
 	set_at  TEXT NOT NULL,
 	user_id INTEGER NOT NULL DEFAULT 0
 );
+-- Devices on the mesh health meter (mesh_health.go) that an admin confirmed may
+-- be named publicly. Until then the public meter lists them without a name.
+CREATE TABLE IF NOT EXISTS mesh_health_named (
+	pubkey   TEXT PRIMARY KEY,
+	named_at TEXT NOT NULL,
+	user_id  INTEGER NOT NULL DEFAULT 0
+);
 -- A signed-in user who hid a node's map notice on their own maps. Cleared for
 -- the node when an admin takes the notice off, so a later notice shows again.
 CREATE TABLE IF NOT EXISTS node_notice_hides (
@@ -480,6 +487,10 @@ type Store struct {
 	// Map notices on nodes (node_notices.go), read on every map poll.
 	noticeMu sync.RWMutex
 	notices  map[string]NodeNotice
+
+	// Mesh health devices an admin confirmed may be named (mesh_health.go).
+	healthNamedMu sync.RWMutex
+	healthNamed   map[string]string // pubkey → named_at
 
 	// season is the admin's seasonal-theme switch (site_settings "season"):
 	// "" = none chosen, follow each theme's dates; "none" = all off; else a theme id.
@@ -745,6 +756,10 @@ func Open(path string) (*Store, error) {
 	if err := s.loadNodeNotices(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: load node notices: %w", err)
+	}
+	if err := s.loadHealthNamed(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: load mesh health names: %w", err)
 	}
 	if err := s.loadSeason(); err != nil {
 		db.Close()

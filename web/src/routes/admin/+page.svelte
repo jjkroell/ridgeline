@@ -22,6 +22,7 @@
 	import { cardOpen } from '$lib/card-open.svelte';
 	import ChannelsPanel from '$lib/components/ChannelsPanel.svelte';
 	import RepeatsPanel from '$lib/components/RepeatsPanel.svelte';
+	import MeshHealthPanel from '$lib/components/MeshHealthPanel.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import WindowToggle from '$lib/components/WindowToggle.svelte';
 	import KnownBridgePicker from '$lib/components/KnownBridgePicker.svelte';
@@ -380,6 +381,7 @@
 		</div>
 	{:else}
 		<div class="mb-6"><ContactPanel /></div>
+		<MeshHealthPanel />
 		<RepeatsPanel />
 
 		{#if msg}

@@ -1,0 +1,137 @@
+package analytics
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jjkroell/ridgeline/internal/store"
+)
+
+func healthNodes() []store.Node {
+	return []store.Node{
+		{PublicKey: strings.Repeat("AA", 32), Name: "Loop RPT", Role: "Repeater"},
+		{PublicKey: strings.Repeat("BB", 32), Name: "Chatty", Role: "ChatNode"},
+		{PublicKey: strings.Repeat("CC", 32), Name: "Normal", Role: "Repeater"},
+	}
+}
+
+func TestHealthQuietMeshIsGreen(t *testing.T) {
+	now := time.Now()
+	h := EvaluateHealth(HealthInputs{Now: now, RepeatsReady: true, Nodes: healthNodes(), UtilPct: 3,
+		Details: map[string]*NodeDetail{strings.Repeat("CC", 32): {Activity: []int{1, 0, 1, 0, 1, 1}}},
+		Radio:   DefaultRadio()})
+	if !h.Ready || h.Band != "green" || h.Score != 100 || len(h.Devices) != 0 {
+		t.Fatalf("got ready=%v band=%s score=%d devices=%d", h.Ready, h.Band, h.Score, len(h.Devices))
+	}
+}
+
+func TestHealthCurrentLoopIsRed(t *testing.T) {
+	now := time.Now()
+	loop := Repeat{Hash: "F8532586", PayloadType: "Advert", Kind: "rapid", PerHour: 70, MaxPerHour: 96,
+		LastSeen: now.Add(-2 * time.Minute), NodeKey: strings.Repeat("AA", 32), NodeName: "Loop RPT",
+		ClockUnset: true, Bytes: 110}
+	// The same loop shows in the analytics snapshot as a flood of adverts: it
+	// must be listed once, under the loop.
+	h := EvaluateHealth(HealthInputs{Now: now, RepeatsReady: true, Nodes: healthNodes(), UtilPct: 3,
+		Repeats: []Repeat{loop},
+		Details: map[string]*NodeDetail{strings.Repeat("AA", 32): {Activity: []int{60, 70, 80, 70, 65, 70}}},
+		Radio:   DefaultRadio()})
+	if h.Red != 1 || len(h.Devices) != 1 {
+		t.Fatalf("red=%d devices=%+v", h.Red, h.Devices)
+	}
+	d := h.Devices[0]
+	if d.Band != "red" || len(d.Causes) != 1 || d.Causes[0].Code != "loop" || d.PerHour != 70 {
+		t.Fatalf("device %+v", d)
+	}
+	if !strings.Contains(d.Causes[0].Text, "restarting in a loop") {
+		t.Fatalf("text %q", d.Causes[0].Text)
+	}
+	if d.ChannelPct <= 0 || h.WastePct != d.ChannelPct {
+		t.Fatalf("channel %v waste %v", d.ChannelPct, h.WastePct)
+	}
+	if h.Score >= 100 {
+		t.Fatalf("score %d", h.Score)
+	}
+}
+
+func TestHealthFinishedLoopIsAmber(t *testing.T) {
+	now := time.Now()
+	loop := Repeat{Kind: "rapid", PerHour: 0, MaxPerHour: 96, LastSeen: now.Add(-5 * time.Hour),
+		NodeKey: strings.Repeat("AA", 32), PayloadType: "Advert"}
+	h := EvaluateHealth(HealthInputs{Now: now, RepeatsReady: true, Nodes: healthNodes(), UtilPct: 3,
+		Repeats: []Repeat{loop}, Details: map[string]*NodeDetail{}, Radio: DefaultRadio()})
+	if h.Amber != 1 || h.Red != 0 || h.Devices[0].ChannelPct != 0 {
+		t.Fatalf("%+v", h)
+	}
+	if !strings.Contains(h.Devices[0].Causes[0].Text, "quiet for now") {
+		t.Fatalf("text %q", h.Devices[0].Causes[0].Text)
+	}
+}
+
+func TestHealthAdvertThresholds(t *testing.T) {
+	now := time.Now()
+	cases := []struct {
+		name     string
+		activity []int
+		band     string
+	}{
+		{"busiest normal node", []int{1, 2, 1, 1, 3, 1}, ""},
+		{"companion tapping advert", []int{0, 0, 5, 0, 0, 0}, ""},
+		{"twice normal", []int{2, 2, 2, 2, 2, 2}, "amber"},
+		{"burst of 6 in an hour", []int{0, 6, 0, 0, 0, 0}, "amber"},
+		{"sustained", []int{4, 4, 4, 4, 4, 4}, "red"},
+		{"burst of 10 still going", []int{0, 0, 0, 0, 0, 10}, "red"},
+		{"burst of 10 that stopped", []int{0, 0, 10, 0, 0, 0}, "amber"},
+	}
+	for _, c := range cases {
+		h := EvaluateHealth(HealthInputs{Now: now, RepeatsReady: true, Nodes: healthNodes(), UtilPct: 3,
+			Details: map[string]*NodeDetail{strings.Repeat("BB", 32): {Activity: c.activity}}, Radio: DefaultRadio()})
+		got := ""
+		if len(h.Devices) == 1 {
+			got = h.Devices[0].Band
+			if h.Devices[0].Name != "Chatty" || h.Devices[0].Causes[0].Code != "adverts" {
+				t.Errorf("%s: %+v", c.name, h.Devices[0])
+			}
+		}
+		if got != c.band {
+			t.Errorf("%s: band %q, want %q", c.name, got, c.band)
+		}
+	}
+}
+
+func TestHealthBands(t *testing.T) {
+	now := time.Now()
+	for _, c := range []struct {
+		util float64
+		band string
+	}{{3, "green"}, {9, "green"}, {12, "amber"}, {20, "amber"}} {
+		h := EvaluateHealth(HealthInputs{Now: now, RepeatsReady: true, UtilPct: c.util, Details: map[string]*NodeDetail{}, Radio: DefaultRadio()})
+		if h.Band != c.band {
+			t.Errorf("util %v: band %s (score %d), want %s", c.util, h.Band, h.Score, c.band)
+		}
+	}
+	// Congested and several devices looping: red.
+	var reps []Repeat
+	for i := range 4 {
+		reps = append(reps, Repeat{Kind: "rapid", PerHour: 60, LastSeen: now, Bytes: 110,
+			NodeKey: strings.Repeat(string(rune('A'+i)), 64)})
+	}
+	h := EvaluateHealth(HealthInputs{Now: now, RepeatsReady: true, UtilPct: 14, Repeats: reps,
+		Details: map[string]*NodeDetail{}, Radio: DefaultRadio()})
+	if h.Band != "red" || h.Red != 4 {
+		t.Fatalf("band %s score %d red %d", h.Band, h.Score, h.Red)
+	}
+	// Unknown channel use: not penalised, and said so.
+	h = EvaluateHealth(HealthInputs{Now: now, RepeatsReady: true, UtilPct: -1, Details: map[string]*NodeDetail{}})
+	if h.UtilKnown || h.Score != 100 {
+		t.Fatalf("unknown util: %+v", h)
+	}
+}
+
+func TestHealthNotReadyBeforeBackfill(t *testing.T) {
+	h := EvaluateHealth(HealthInputs{Now: time.Now(), RepeatsReady: false, Details: map[string]*NodeDetail{}})
+	if h.Ready {
+		t.Fatal("ready before the repeat tracker loaded")
+	}
+}

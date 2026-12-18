@@ -81,6 +81,7 @@ type repeatMeta struct {
 	nodeKey, nodeName      string
 	advertAt               int64 // advert's own timestamp, unix seconds
 	src, dst               string
+	bytes                  int // on-air length, for the channel time it costs
 }
 
 // Tuning. See the type comment for where the numbers come from.
@@ -131,6 +132,9 @@ type Repeat struct {
 	// Hops on the most recent sighting; 0 means the sender is within direct
 	// radio range of that observer.
 	Hops int `json:"hops"`
+	// Bytes is the packet's length on air (header, path and payload), for the
+	// channel time each copy costs.
+	Bytes int `json:"bytes"`
 
 	// For adverts: the node and the timestamp the advert itself carries.
 	NodeKey  string     `json:"nodeKey,omitempty"`
@@ -251,7 +255,8 @@ func (t *RepeatTracker) add(p *meshcore.Packet, observerID, observerName string,
 }
 
 func metaOf(p *meshcore.Packet) repeatMeta {
-	m := repeatMeta{payloadType: p.PayloadType.String(), routeType: p.RouteType.String(), hops: p.PathHopCount}
+	m := repeatMeta{payloadType: p.PayloadType.String(), routeType: p.RouteType.String(), hops: p.PathHopCount,
+		bytes: packetBytes(p)}
 	if a := p.Advert; a != nil && a.SignatureValid {
 		m.nodeKey = strings.ToUpper(a.PublicKey)
 		m.nodeName = a.Name
@@ -270,6 +275,16 @@ func metaOf(p *meshcore.Packet) repeatMeta {
 		m.src, m.dst = dm.SourceHash, dm.DestinationHash
 	}
 	return m
+}
+
+// packetBytes is a packet's length on air: header byte, transport codes if
+// any, path-length byte, the path, and the payload.
+func packetBytes(p *meshcore.Packet) int {
+	n := 2 + p.PathHopCount*p.PathHashSize + len(p.PayloadRaw)/2
+	if p.TransportCodes != nil {
+		n += 4
+	}
+	return n
 }
 
 // Evaluate drops sightings older than 24 h, applies the rules and stores the
@@ -413,6 +428,7 @@ func (t *RepeatTracker) judge(hash string, h *repeatHash, nowMs int64) Repeat {
 	m := h.meta
 	r.PayloadType, r.RouteType, r.Hops = m.payloadType, m.routeType, m.hops
 	r.NodeKey, r.NodeName, r.SourceHash, r.DestHash = m.nodeKey, m.nodeName, m.src, m.dst
+	r.Bytes = m.bytes
 	if m.nodeKey != "" {
 		at := time.Unix(m.advertAt, 0).UTC()
 		r.AdvertAt = &at

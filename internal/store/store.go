@@ -6,6 +6,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -402,6 +403,9 @@ type Store struct {
 	// re-synced daily (RecountObservations) to absorb external tools.
 	obsCount atomic.Int64
 
+	// path is the database file, for reporting its size on disk.
+	path string
+
 	db *sql.DB
 	mu sync.Mutex // serializes writes (single-writer model)
 
@@ -725,7 +729,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("store: normalize radio: %w", err)
 	}
-	s := &Store{db: db, needAdvertTxBackfill: needAdvertTxBackfill, removedChans: map[string]bool{}}
+	s := &Store{db: db, path: path, needAdvertTxBackfill: needAdvertTxBackfill, removedChans: map[string]bool{}}
 	if err := s.loadBlocklist(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: load blocklist: %w", err)
@@ -1229,6 +1233,23 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// DBBytes is the database's size on disk: the main file plus its WAL, which
+// holds recent writes until the next checkpoint. A file stat, no query.
+// 0 for an in-memory database or when the file can't be read.
+func (s *Store) DBBytes() int64 {
+	if s.path == "" || strings.HasPrefix(s.path, ":memory:") || strings.HasPrefix(s.path, "file::memory:") {
+		return 0
+	}
+	file := strings.TrimPrefix(strings.SplitN(s.path, "?", 2)[0], "file:")
+	var n int64
+	for _, f := range []string{file, file + "-wal"} {
+		if info, err := os.Stat(f); err == nil {
+			n += info.Size()
+		}
+	}
+	return n
 }
 
 // RecountObservations resets the in-memory observation count from the table.

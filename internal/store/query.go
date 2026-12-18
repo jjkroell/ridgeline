@@ -170,6 +170,8 @@ type Stats struct {
 	Observers    int    `json:"observers"`
 	Observations int    `json:"observations"`
 	LastPacketAt string `json:"lastPacketAt,omitempty"`
+	// DBBytes is the database's size on disk (main file + WAL).
+	DBBytes int64 `json:"dbBytes,omitempty"`
 }
 
 // ListNodes returns all known nodes, most recently seen first.
@@ -327,6 +329,7 @@ func (s *Store) Stats() (Stats, error) {
 	// table took 1.1 s on prod and the Overview polls this every 5 s per tab.
 	// The newest packet time is one step down the received_at index.
 	st.Observations = int(s.obsCount.Load())
+	st.DBBytes = s.DBBytes()
 	var last string
 	err := s.db.QueryRow(`SELECT received_at FROM observations ORDER BY received_at DESC LIMIT 1`).Scan(&last)
 	if err != nil && err != sql.ErrNoRows {

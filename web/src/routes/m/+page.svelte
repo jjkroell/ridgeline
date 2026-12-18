@@ -37,7 +37,7 @@
 	const kpis = $derived([
 		{ label: 'Nodes', value: stats?.nodes ?? 0, accent: true, sub: '' },
 		{ label: 'In the air', value: air.count, accent: false, sub: `${fmtBytes(air.bps)}/s` },
-		{ label: 'Packets', value: stats?.observations ?? 0, accent: false, sub: '' },
+		{ label: 'Packets', value: stats?.observations ?? 0, accent: false, sub: stats?.dbBytes ? `${fmtBytes(stats.dbBytes)} database` : '' },
 		{ label: 'Session', value: live.total, accent: false, sub: fmtBytes(live.bytesTotal) }
 	]);
 </script>

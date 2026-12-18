@@ -6,6 +6,8 @@ export interface Stats {
   observers: number;
   observations: number;
   lastPacketAt?: string;
+  /** Database size on disk in bytes (main file + WAL). */
+  dbBytes?: number;
 }
 
 export interface Node {

@@ -40,7 +40,7 @@
 	const cards: { label: string; value: number | undefined; accent: boolean; icon: string; info?: 'air' | 'session'; sub?: string }[] = $derived([
 		{ label: 'Nodes', value: stats?.nodes, accent: true, icon: 'node' },
 		{ label: 'Packets in the air', value: air.count, accent: false, icon: 'wave', info: 'air', sub: `${fmtBytes(air.bps)}/s` },
-		{ label: 'Observations', value: stats?.observations, accent: false, icon: 'pulse' },
+		{ label: 'Observations', value: stats?.observations, accent: false, icon: 'pulse', sub: stats?.dbBytes ? `${fmtBytes(stats.dbBytes)} database` : undefined },
 		{ label: 'Session Events', value: live.total, accent: false, icon: 'bolt', info: 'session', sub: fmtBytes(live.bytesTotal) }
 	]);
 

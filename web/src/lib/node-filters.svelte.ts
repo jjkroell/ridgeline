@@ -96,10 +96,19 @@ export class NodeFilters {
 			);
 		});
 
+		// While searching, the best matches lead: keys that start with the text,
+		// then names that do, then a match anywhere. The chosen order applies
+		// within each group, so typing "a9" lists every A9… key first.
+		const tier = (n: Node) =>
+			!term ? 0 : n.publicKey.toLowerCase().startsWith(term) ? 0 : (n.name ?? '').toLowerCase().startsWith(term) ? 1 : 2;
+
 		// A–Z as Contacts does it: letters first, then everything else under #.
 		if (this.sort === 'name')
 			return [...list].sort(
-				(a, b) => +(indexLetter(a) === '#') - +(indexLetter(b) === '#') || nameKey(a).localeCompare(nameKey(b))
+				(a, b) =>
+					tier(a) - tier(b) ||
+					+(indexLetter(a) === '#') - +(indexLetter(b) === '#') ||
+					nameKey(a).localeCompare(nameKey(b))
 			);
 
 		// When filtering to claimed nodes, ownership leads: your own nodes first,
@@ -113,6 +122,8 @@ export class NodeFilters {
 			fav: favorites.has(n.publicKey) ? 1 : 0
 		});
 		return [...list].sort((a, b) => {
+			const t = tier(a) - tier(b);
+			if (t) return t;
 			const ra = rank(a);
 			const rb = rank(b);
 			if (ra.mine !== rb.mine) return rb.mine - ra.mine;

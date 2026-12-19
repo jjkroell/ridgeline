@@ -268,10 +268,10 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 			p = (in.UtilPct - 6) / 6 * 25
 		}
 		score -= p
-		h.Factors = append(h.Factors, HealthFactor{Label: "Channel use", Points: int(p + 0.5),
-			Detail: fmt1(in.UtilPct) + "% of the last hour was busy, as heard by the median observer. LoRa starts losing packets to collisions above about 10%."})
+		h.Factors = append(h.Factors, HealthFactor{Label: "Airtime", Points: int(p + 0.5),
+			Detail: "The mesh was on the air " + fmt1(in.UtilPct) + "% of the last hour, as heard by the median observer. Above about 10%, packets start colliding and getting lost."})
 	} else {
-		h.Factors = append(h.Factors, HealthFactor{Label: "Channel use", Detail: "Not measured yet."})
+		h.Factors = append(h.Factors, HealthFactor{Label: "Airtime", Detail: "Not measured yet."})
 	}
 	wp := min(30, h.WastePct*10)
 	score -= wp

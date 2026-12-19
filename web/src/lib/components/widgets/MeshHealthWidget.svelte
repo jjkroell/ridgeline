@@ -66,7 +66,7 @@
 					</div>
 				{/if}
 				{#if data.utilKnown}
-					<p class="text-fg-dim">The channel is busy <span class="tnum text-fg">{data.utilPct.toFixed(1)}%</span> of the time.</p>
+					<p class="text-fg-dim">The mesh was on the air <span class="tnum text-fg">{data.utilPct.toFixed(1)}%</span> of the last hour.</p>
 				{/if}
 				<p class="text-fg-dim">{devicesLine}</p>
 				<button onclick={() => (open = true)} class="text-signal hover:underline text-xs font-600">

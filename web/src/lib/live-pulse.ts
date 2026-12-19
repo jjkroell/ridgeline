@@ -14,65 +14,83 @@ const FADE = 700;
 const RIPPLE_DUR = 650;
 const TRAIL_NODES = 2;
 
-const dist2 = (a: LngLat, b: LngLat) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
 
 // A packet's hops are all at the originating node's hash size, so the hop length
-// is the prefix length to match. Each hop may match several located nodes (a
-// short/1-byte hop is ambiguous); resolve by: (1) preferring repeaters, (2)
-// anchoring hops with a single candidate, (3) picking the rest nearest a resolved
-// neighbour. Returns the located points in path order plus whether any hop was
-// ambiguous (so the path can be drawn with less confidence).
+// is the prefix length to match. A short (1-byte) hop can match several located
+// nodes, or only one that is not the relay at all: an unlisted repeater with the
+// same first byte (one that never advertised, say). So the whole path is solved
+// at once (resolvePathNodes): each hop becomes one of its matching nodes or
+// "unknown", choosing the shortest believable chain. Consecutive hops are radio
+// neighbours, so a link longer than MAX_HOP_KM is not believable and the hop is
+// left unknown rather than drawn to the far node. Repeaters are preferred over
+// other roles that share the prefix.
+
+/** Longest believable single radio link. The longest real links on this mesh
+ *  (Nanaimo-area hilltops to the north island) measure about 198 km; at 250 km
+ *  a southern 1-byte hop could still chain up to Hyde Creek (230 km away). */
+export const MAX_HOP_KM = 220;
+
+function km(a: Node, b: Node): number {
+	const r = Math.PI / 180;
+	const dLat = (b.latitude! - a.latitude!) * r;
+	const dLon = (b.longitude! - a.longitude!) * r;
+	const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude! * r) * Math.cos(b.latitude! * r) * Math.sin(dLon / 2) ** 2;
+	return 12742 * Math.asin(Math.sqrt(h));
+}
+
+/** Returns the located points in path order plus whether any hop was a guess
+ *  or left out (so the path can be drawn with less confidence). */
 export function resolvePath(
 	located: Node[],
-	path: string[]
+	path: string[],
+	heardBy?: Node | null
 ): { pts: LngLat[]; uncertain: boolean } {
-	const cands: LngLat[][] = path.map((hop) => {
-		let c = located.filter((n) => n.publicKey.startsWith(hop));
-		const reps = c.filter((n) => n.role === 'Repeater');
-		if (reps.length) c = reps;
-		return c.map((n) => [n.longitude!, n.latitude!] as LngLat);
-	});
-
-	const resolved: (LngLat | null)[] = path.map(() => null);
-	let uncertain = false;
-
-	for (let i = 0; i < cands.length; i++) if (cands[i].length === 1) resolved[i] = cands[i][0];
-
-	for (let i = 0; i < cands.length; i++) {
-		if (resolved[i] || cands[i].length === 0) continue;
-		uncertain = true;
-		let ref: LngLat | null = null;
-		for (let d = 1; d < cands.length && !ref; d++) {
-			if (i - d >= 0 && resolved[i - d]) ref = resolved[i - d];
-			else if (i + d < cands.length && resolved[i + d]) ref = resolved[i + d];
-		}
-		resolved[i] = ref
-			? cands[i].reduce((best, p) => (dist2(p, ref!) < dist2(best, ref!) ? p : best))
-			: cands[i][0];
-	}
-
-	return { pts: resolved.filter((p): p is LngLat => p !== null), uncertain };
+	const hops = resolvePathNodes(located, path, heardBy);
+	return {
+		pts: hops.filter((h) => h.node).map((h) => [h.node!.longitude!, h.node!.latitude!] as LngLat),
+		uncertain: hops.some((h) => h.ambiguous || h.tooFar)
+	};
 }
 
 /** One hop of a path, resolved as far as the data honestly allows. */
 export interface ResolvedHop {
 	/** The raw key prefix carried in the packet. */
 	hop: string;
-	/** The node it resolved to, or null when nothing located matches. */
+	/** The node it resolved to, or null when nothing located matches (or only
+	 *  nodes too far from the path to be the relay; see tooFar). */
 	node: Node | null;
 	/**
 	 * True when more than one located node matched this prefix. The chosen node
-	 * is a best guess (nearest a confident neighbour), NOT a fact — callers that
-	 * present a route to a human must show these differently, or omit them.
+	 * is a best guess (the one that fits the rest of the path), NOT a fact:
+	 * callers that present a route to a human must show these differently, or
+	 * omit them.
 	 */
 	ambiguous: boolean;
+	/** Located nodes matched the prefix, but none is within radio range of the
+	 *  hops beside it, so the relay is some other, unlisted node. */
+	tooFar?: boolean;
 }
 
-// resolvePathNodes is resolvePath's per-hop sibling: same matching and
-// disambiguation rules, but it reports WHICH node each hop resolved to and how
-// confident that is, which a route drawn for a human needs and a comet
-// animation does not. Kept beside resolvePath so the two rules cannot drift.
-export function resolvePathNodes(located: Node[], path: string[]): ResolvedHop[] {
+// Costs for the path solve. A believable link costs its length in km; an
+// impossible one costs IMPOSSIBLE. Leaving a hop unknown costs UNKNOWN, more
+// than the two believable links it could save (so a node that fits is always
+// used) but less than one impossible link (so a node that cannot fit is dropped).
+const IMPOSSIBLE = 100_000;
+const UNKNOWN = 2 * MAX_HOP_KM + 1;
+
+/** The located node of the observer that heard a packet, when it has one. Its
+ *  position anchors the end of the path: the last hop was in its radio range. */
+export function observerNode(located: Node[], observerId?: string): Node | null {
+	if (!observerId) return null;
+	const key = observerId.toUpperCase();
+	return located.find((n) => n.observerId === observerId || n.publicKey === key) ?? null;
+}
+
+// resolvePathNodes reports WHICH node each hop resolved to and how confident
+// that is, which a route drawn for a human needs; resolvePath (the comet
+// animation) uses it too, so the two cannot drift. heardBy, the observer's own
+// node, is not part of the path but must be within range of its last hop.
+export function resolvePathNodes(located: Node[], path: string[], heardBy?: Node | null): ResolvedHop[] {
 	const cands: Node[][] = path.map((hop) => {
 		let c = located.filter((n) => n.publicKey.startsWith(hop));
 		const reps = c.filter((n) => n.role === 'Repeater');
@@ -80,26 +98,52 @@ export function resolvePathNodes(located: Node[], path: string[]): ResolvedHop[]
 		return c;
 	});
 
-	const out: ResolvedHop[] = path.map((hop, i) => ({
-		hop,
-		node: cands[i].length === 1 ? cands[i][0] : null,
-		ambiguous: cands[i].length > 1
-	}));
-
-	// Second pass: for ambiguous hops, pick the candidate nearest the closest
-	// already-confident hop — the same anchoring rule the animation uses.
-	for (let i = 0; i < cands.length; i++) {
-		if (out[i].node || cands[i].length === 0) continue;
-		let ref: Node | null = null;
-		for (let d = 1; d < cands.length && !ref; d++) {
-			if (i - d >= 0 && out[i - d].node && !out[i - d].ambiguous) ref = out[i - d].node;
-			else if (i + d < cands.length && out[i + d].node && !out[i + d].ambiguous) ref = out[i + d].node;
-		}
-		const p = (n: Node): LngLat => [n.longitude!, n.latitude!];
-		out[i].node = ref
-			? cands[i].reduce((best, n) => (dist2(p(n), p(ref!)) < dist2(p(best), p(ref!)) ? n : best))
-			: cands[i][0];
+	// Shortest-chain solve. best[i][k] is the cheapest believable placement of
+	// hops 0..i with hop i at its k-th candidate. The previous placed hop may sit
+	// several hops back, with the hops between left unknown: each of those costs
+	// UNKNOWN, and the two placed nodes must be within one MAX_HOP_KM per link
+	// between them, so an unknown hop never hides an impossible jump.
+	const n = path.length;
+	const skip = cands.map((c) => (c.length ? UNKNOWN : 0)); // cost of leaving hop h unknown
+	const skipSum = [0];
+	for (const c of skip) skipSum.push(skipSum[skipSum.length - 1] + c);
+	const gap = (from: number, to: number) => skipSum[to] - skipSum[from + 1]; // hops strictly between
+	const link = (a: Node, b: Node, links: number) => {
+		const d = km(a, b);
+		return d > links * MAX_HOP_KM ? IMPOSSIBLE : d;
+	};
+	const best: number[][] = [];
+	const back: ([number, number] | null)[][] = [];
+	for (let i = 0; i < n; i++) {
+		best[i] = [];
+		back[i] = [];
+		cands[i].forEach((node, k) => {
+			let c = skipSum[i]; // first placed hop: everything before it unknown
+			let from = null as [number, number] | null;
+			for (let j = 0; j < i; j++)
+				cands[j].forEach((prev, l) => {
+					const v = best[j][l] + gap(j, i) + link(prev, node, i - j);
+					if (v < c) [c, from] = [v, [j, l]];
+				});
+			best[i][k] = c;
+			back[i][k] = from;
+		});
 	}
+
+	const out: ResolvedHop[] = path.map((hop, i) => ({ hop, node: null, ambiguous: cands[i].length > 1 }));
+	let end = null as [number, number] | null;
+	let total = skipSum[n]; // every hop unknown
+	for (let i = 0; i < n; i++)
+		best[i].forEach((v, k) => {
+			const t = v + skipSum[n] - skipSum[i + 1] + (heardBy ? link(cands[i][k], heardBy, n - i) : 0);
+			if (t < total) [total, end] = [t, [i, k]];
+		});
+	for (let at = end; at; at = back[at[0]][at[1]]) out[at[0]].node = cands[at[0]][at[1]];
+	for (let i = 0; i < n; i++)
+		if (!out[i].node && cands[i].length) {
+			out[i].tooFar = true;
+			out[i].ambiguous = false;
+		}
 	return out;
 }
 
@@ -215,7 +259,7 @@ export class PulseEngine {
 			const key = ev.messageHash + ':' + ev.path.join(',');
 			if (this.fired.has(key)) continue;
 			this.fired.set(key, now);
-			const { pts, uncertain } = resolvePath(located, ev.path);
+			const { pts, uncertain } = resolvePath(located, ev.path, observerNode(located, ev.observerId));
 			if (pts.length >= 2) this.addAnim(pts, this.colorFor(ev), ev.payloadType, uncertain);
 		}
 		const cutoff = now - 90000;

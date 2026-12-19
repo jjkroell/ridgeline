@@ -13,7 +13,7 @@
 	import maplibregl from 'maplibre-gl';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import type { Node, LiveEvent } from '$lib/api';
-	import { resolvePathNodes, type ResolvedHop } from '$lib/live-pulse';
+	import { resolvePathNodes, observerNode, type ResolvedHop } from '$lib/live-pulse';
 	import { basemapStyle, collapseAttribution } from '$lib/map-basemap';
 	import { basemap } from '$lib/basemap.svelte';
 	import { isLight, locatedNodes } from '$lib/map-util';
@@ -55,7 +55,7 @@
 		const withPath = events.filter((e) => (e.path ?? []).length > 0);
 		const sorted = [...withPath].sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
 		return sorted.map((e, i) => {
-			const hops = resolvePathNodes(located, e.path ?? []);
+			const hops = resolvePathNodes(located, e.path ?? [], observerNode(located, e.observerId));
 			const pts = hops
 				.filter((h) => h.node)
 				.map((h) => [h.node!.longitude!, h.node!.latitude!] as [number, number]);

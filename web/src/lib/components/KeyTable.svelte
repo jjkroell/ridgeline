@@ -16,7 +16,21 @@
 	let failed = $state(false);
 	let query = $state('');
 	let pathOnly = $state(true);
-	let sort = $state<'key' | 'name' | 'advert'>('key');
+	type SortCol = 'key' | 'name' | 'role' | 'advert' | 'location';
+	let sort = $state<SortCol>('key');
+	let desc = $state(false);
+	// Which heading was clicked: four headings all sort by the key.
+	let sortHead = $state('1-byte');
+	// Click a heading to sort by it; click again to reverse. Last advert opens
+	// newest first, everything else A→Z.
+	function sortBy(col: SortCol, head: string) {
+		sortHead = head;
+		if (sort === col) desc = !desc;
+		else {
+			sort = col;
+			desc = col === 'advert';
+		}
+	}
 	let copied = $state<string | null>(null);
 
 	onMount(async () => {
@@ -52,11 +66,22 @@
 		if (q) list = list.filter((n) => matches(n, q));
 		// Key matches come first, then name matches.
 		const tier = (n: Node) => (!q || n.publicKey.startsWith(q) ? 0 : 1);
-		const by = {
-			key: (a: Node, b: Node) => a.publicKey.localeCompare(b.publicKey),
-			name: (a: Node, b: Node) => (a.name || '~').localeCompare(b.name || '~'),
-			advert: (a: Node, b: Node) => (b.lastAdvert ?? '').localeCompare(a.lastAdvert ?? '')
-		}[sort];
+		// The value each column sorts on; null always sorts last, either direction.
+		const val = (n: Node): string | number | null => {
+			switch (sort) {
+				case 'name': return n.name ? n.name.toLocaleLowerCase() : null;
+				case 'role': return n.role;
+				case 'advert': return n.lastAdvert ?? null;
+				case 'location': return located(n) ? n.latitude! : null;
+				default: return n.publicKey;
+			}
+		};
+		const by = (a: Node, b: Node) => {
+			const va = val(a), vb = val(b);
+			if (va === null || vb === null) return va === vb ? 0 : va === null ? 1 : -1;
+			const c = typeof va === 'number' ? va - (vb as number) : va.localeCompare(vb as string);
+			return (desc ? -c : c) || a.publicKey.localeCompare(b.publicKey);
+		};
 		return [...list].sort((a, b) => tier(a) - tier(b) || by(a, b));
 	});
 
@@ -140,14 +165,24 @@
 				onclick={() => (pathOnly = false)}>All nodes</button
 			>
 		</div>
+		{#if compact}
 		<label class="text-fg-dim flex items-center gap-1.5 font-mono text-xs">
 			Sort
-			<select bind:value={sort} class="border-line bg-panel text-fg rounded-[var(--radius)] border px-2 py-1.5 text-xs">
+			<select bind:value={sort} onchange={() => (desc = sort === 'advert')} class="border-line bg-panel text-fg rounded-[var(--radius)] border px-2 py-1.5 text-xs">
 				<option value="key">Key</option>
 				<option value="name">Name</option>
+				<option value="role">Role</option>
 				<option value="advert">Last advert</option>
+				<option value="location">Location (south → north)</option>
 			</select>
+			<button
+				onclick={() => (desc = !desc)}
+				title="Reverse the order"
+				aria-label="Reverse the order"
+				class="border-line text-fg-dim hover:text-fg rounded-[var(--radius)] border px-2 py-1.5">{desc ? '↓' : '↑'}</button
+			>
 		</label>
+		{/if}
 		<div class="flex gap-1.5 {compact ? '' : 'ml-auto'}">
 			<button
 				onclick={() => download('csv')}
@@ -168,7 +203,7 @@
 		{#if loading}Loading…{:else if failed}Couldn't load the node list. Try again in a moment.{:else}
 			{rows.length}{query ? ` of ${pool.length}` : ''}
 			{pathOnly ? 'repeaters and room servers' : 'nodes'}. A path hop is the first 1, 2 or 3 bytes of the relay's key.
-			Only nodes heard advertising in about the last week are listed, and companions never appear in paths.
+			A node drops off about a week after it was last heard (advertising or relaying). Companions never appear in paths.
 		{/if}
 	</p>
 	{#if hiddenMatches}
@@ -204,18 +239,27 @@
 				{/each}
 			</div>
 		{:else}
+			{#snippet th(label: string, col: SortCol)}
+				<th class="px-3 py-2" aria-sort={sortHead === label ? (desc ? 'descending' : 'ascending') : 'none'}>
+					<button
+						onclick={() => sortBy(col, label)}
+						class="hover:text-fg inline-flex items-center gap-1 uppercase {sortHead === label ? 'text-signal' : ''}"
+						>{label}<span class="w-2 text-[0.6rem]">{sortHead === label ? (desc ? '▼' : '▲') : ''}</span></button
+					>
+				</th>
+			{/snippet}
 			<div class="panel mt-3 overflow-x-auto">
 				<table class="w-full text-sm">
 					<thead>
 						<tr class="border-line text-fg-faint border-b text-left font-mono text-[0.65rem] tracking-wider uppercase">
-							<th class="px-3 py-2">1-byte</th>
-							<th class="px-3 py-2">2-byte</th>
-							<th class="px-3 py-2">3-byte</th>
-							<th class="px-3 py-2">Name</th>
-							<th class="px-3 py-2">Role</th>
-							<th class="px-3 py-2">Last advert</th>
-							<th class="px-3 py-2">Location</th>
-							<th class="px-3 py-2">Public key</th>
+							{@render th('1-byte', 'key')}
+							{@render th('2-byte', 'key')}
+							{@render th('3-byte', 'key')}
+							{@render th('Name', 'name')}
+							{@render th('Role', 'role')}
+							{@render th('Last advert', 'advert')}
+							{@render th('Location', 'location')}
+							{@render th('Public key', 'key')}
 						</tr>
 					</thead>
 					<tbody>

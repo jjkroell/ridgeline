@@ -148,7 +148,7 @@
 				</div>
 			{/each}
 			{#if data?.ready && data.devices.length === 0}
-				<div class="text-fg-faint py-6 text-center text-sm {pad}">No device is hurting the mesh right now.</div>
+				<div class="text-fg-faint py-6 text-center text-sm {pad}">No devices are causing problems right now.</div>
 			{/if}
 		</div>
 		{#if data?.ready}

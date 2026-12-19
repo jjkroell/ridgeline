@@ -178,16 +178,16 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 		}
 		raise(d, band)
 		d.LastSeen = later(d.LastSeen, r.LastSeen)
-		text := "Sending the same packet over and over"
+		var text string
 		if current {
-			text += " (" + itoa(r.PerHour) + " in the last hour)"
+			text = "Sending the same packet over and over: " + itoa(r.PerHour) + " copies in the last hour."
 		} else {
-			text += " earlier today, up to " + itoa(r.MaxPerHour) + " an hour; quiet for now"
+			text = "Sent the same packet over and over in the last day, up to " + itoa(r.MaxPerHour) + " copies an hour, but has been quiet since."
 		}
 		if r.ClockUnset {
-			text += ". Each copy carries the clock a node has just after starting up, so it is most likely restarting in a loop: often a failing battery, solar or power supply."
+			text += " Each copy carries the clock time a node has just after it starts up, so it is most likely restarting in a loop. That is often a failing battery, solar panel or power supply."
 		} else {
-			text += ". Usually a node stuck restarting or a fault in its firmware."
+			text += " This usually means a node stuck restarting, or a fault in its firmware."
 		}
 		addCause(d, HealthCause{Code: "loop", Text: text})
 	}
@@ -229,8 +229,8 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 			d.LastSeen = later(d.LastSeen, t)
 		}
 		addCause(d, HealthCause{Code: "adverts", Text: "Advertising far more often than normal: " + itoa(total) +
-			" adverts in the last 6 hours, up to " + itoa(peak) + " in one hour. Most nodes send a few a day. " +
-			"Usually an advert interval set too short, or an app or script sending them."})
+			" adverts in the last 6 hours and up to " + itoa(peak) + " in a single hour, where most nodes send a few a day. " +
+			"Usually the advert interval is set too short, or an app or script is sending them."})
 	}
 
 	for _, d := range devs {
@@ -269,18 +269,18 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 		}
 		score -= p
 		h.Factors = append(h.Factors, HealthFactor{Label: "Channel use", Points: int(p + 0.5),
-			Detail: fmt1(in.UtilPct) + "% of the last hour was busy (median observer). LoRa starts losing packets to collisions past about 10%."})
+			Detail: fmt1(in.UtilPct) + "% of the last hour was busy, as heard by the median observer. LoRa starts losing packets to collisions above about 10%."})
 	} else {
 		h.Factors = append(h.Factors, HealthFactor{Label: "Channel use", Detail: "Not measured yet."})
 	}
 	wp := min(30, h.WastePct*10)
 	score -= wp
 	h.Factors = append(h.Factors, HealthFactor{Label: "Wasted airtime", Points: int(wp + 0.5),
-		Detail: fmt1(h.WastePct) + "% of an hour's channel time spent on the listed devices' extra transmissions."})
+		Detail: "The listed devices' extra transmissions used " + fmt1(h.WastePct) + "% of the last hour's channel time."})
 	dp := min(40, float64(h.Red)*8) + min(12, float64(h.Amber)*3)
 	score -= dp
 	h.Factors = append(h.Factors, HealthFactor{Label: "Devices", Points: int(dp + 0.5),
-		Detail: itoa(h.Red) + " hurting the mesh now, " + itoa(h.Amber) + " worth a look."})
+		Detail: itoa(h.Red) + " causing problems now, " + itoa(h.Amber) + " worth checking."})
 
 	h.Score = int(max(0, min(100, score)) + 0.5)
 	switch {

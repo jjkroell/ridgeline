@@ -35,7 +35,7 @@ export interface WidgetMeta {
 // (mesh health/favorites/live feed/recent nodes) are visible by default to preserve the
 // original Overview; the rest are opt-in via the customizer.
 export const WIDGETS: WidgetMeta[] = [
-	{ id: 'meshhealth', title: 'Mesh Health', desc: 'Traffic-light meter; tap red for the devices hurting the mesh', size: 'half', defaultVisible: true,
+	{ id: 'meshhealth', title: 'Mesh Health', desc: 'Score for the whole mesh, plus any devices causing problems', size: 'half', defaultVisible: true,
 		icon: 'M4 18a8 8 0 1 1 16 0M12 18l4-6' },
 	{ id: 'favorites', title: 'Favorites', desc: 'Nodes you’ve pinned', size: 'half', defaultVisible: true,
 		icon: 'M12 2.5l2.9 5.9 6.5.95-4.7 4.6 1.1 6.45L12 17.9l-5.8 3.05 1.1-6.45-4.7-4.6 6.5-.95z' },

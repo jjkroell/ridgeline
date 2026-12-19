@@ -1,6 +1,7 @@
 <!--
-  Mesh health meter on the Overview: a gauge with traffic-light bands. Tapping
-  the red or amber band lists the devices hurting the mesh (MeshHealthModal).
+  Mesh health meter on the Overview: a gauge with the score's traffic-light
+  bands, a line on how busy the channel is, and a plain count of devices
+  causing trouble. "Details" opens the device list and the score breakdown.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -17,7 +18,7 @@
 	const m = overview.meta('meshhealth')!;
 
 	let data = $state<MeshHealth | null>(null);
-	let open = $state<'red' | 'amber' | null>(null);
+	let open = $state(false);
 
 	async function load() {
 		try {
@@ -33,7 +34,17 @@
 	});
 
 	const ready = $derived(!!data?.ready);
-	const pick = (b: 'red' | 'amber') => data && ready && (open = b);
+	const total = $derived(data ? data.red + data.amber : 0);
+	const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+	/** One sentence on devices, worst first, so the card reads top to bottom. */
+	const devicesLine = $derived.by(() => {
+		if (!data) return '';
+		if (data.red && data.amber)
+			return `${data.red} ${plural(data.red, 'device is', 'devices are')} causing problems now, and ${data.amber} more ${plural(data.amber, 'is', 'are')} worth checking.`;
+		if (data.red) return `${data.red} ${plural(data.red, 'device is', 'devices are')} causing problems now.`;
+		if (data.amber) return `${data.amber} ${plural(data.amber, 'device is', 'devices are')} worth checking.`;
+		return 'No devices are causing problems.';
+	});
 </script>
 
 <WidgetShell stat={ready ? data!.score : null} statLabel={ready ? data!.label : ''} title={m.title} icon={m.icon}>
@@ -44,35 +55,28 @@
 	{:else}
 		<!-- Side by side, so it fits a fixed-height Harbour widget as well as a card. -->
 		<div class="flex items-center gap-4 px-5 {theme.isApple ? 'py-1' : 'py-4'}">
-			<div class="w-[46%] max-w-[220px] shrink-0">
-				<HealthGauge score={data.score} red={data.red} amber={data.amber} onpick={pick} />
-			</div>
-			<div class="min-w-0 flex-1">
+			<button onclick={() => (open = true)} class="w-[42%] max-w-[200px] shrink-0" aria-label="Mesh health details">
+				<HealthGauge score={data.score} />
+			</button>
+			<div class="min-w-0 flex-1 space-y-1.5 text-sm leading-snug">
 				{#if !theme.isApple}
-					<div class="font-display text-2xl font-700" style="color:{bandColor(data.band)}">{data.label}</div>
-					<div class="text-fg-faint tnum text-xs">{data.score}/100</div>
+					<div>
+						<span class="font-display text-2xl font-700" style="color:{bandColor(data.band)}">{data.label}</span>
+						<span class="text-fg-faint tnum ml-1 text-xs">{data.score} out of 100</span>
+					</div>
 				{/if}
 				{#if data.utilKnown}
-					<div class="text-fg-faint tnum text-xs">Channel {data.utilPct.toFixed(1)}% busy</div>
+					<p class="text-fg-dim">The channel is busy <span class="tnum text-fg">{data.utilPct.toFixed(1)}%</span> of the time.</p>
 				{/if}
-				<div class="mt-2 flex flex-col items-start gap-1.5">
-					{#each [{ b: 'red' as const, n: data.red, t: 'hurting the mesh' }, { b: 'amber' as const, n: data.amber, t: 'worth a look' }] as x (x.b)}
-						<button
-							onclick={() => pick(x.b)}
-							class="border-line text-fg-dim hover:text-fg flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs whitespace-nowrap transition-colors"
-							style={x.n ? `border-color:${bandColor(x.b)}` : ''}
-						>
-							<span class="h-2 w-2 rounded-full" style="background:{bandColor(x.b)}"></span>
-							<span class="tnum font-600 text-fg">{x.n}</span>
-							{x.t}
-						</button>
-					{/each}
-				</div>
+				<p class="text-fg-dim">{devicesLine}</p>
+				<button onclick={() => (open = true)} class="text-signal hover:underline text-xs font-600">
+					{total ? `See ${plural(total, 'the device', `the ${total} devices`)}` : 'How the score is worked out'} →
+				</button>
 			</div>
 		</div>
 	{/if}
 </WidgetShell>
 
 {#if open && data}
-	<div use:portal><MeshHealthModal health={data} band={open} {base} onclose={() => (open = null)} /></div>
+	<div use:portal><MeshHealthModal health={data} {base} onclose={() => (open = false)} /></div>
 {/if}

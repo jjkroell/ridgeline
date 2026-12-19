@@ -64,7 +64,7 @@ func TestHealthFinishedLoopIsAmber(t *testing.T) {
 	if h.Amber != 1 || h.Red != 0 || h.Devices[0].ChannelPct != 0 {
 		t.Fatalf("%+v", h)
 	}
-	if !strings.Contains(h.Devices[0].Causes[0].Text, "quiet for now") {
+	if !strings.Contains(h.Devices[0].Causes[0].Text, "quiet since") {
 		t.Fatalf("text %q", h.Devices[0].Causes[0].Text)
 	}
 }

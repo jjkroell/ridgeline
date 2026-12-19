@@ -33,17 +33,18 @@ type sharePreview struct {
 // Public section routes use stable descriptions. Entity data is loaded only for
 // node routes; account, admin, token-bearing and unknown paths keep the SPA shell.
 var sharePages = map[string]sharePreview{
-	"/":          {Title: "MeshCore Observatory", Description: "Explore the mesh: nodes, coverage and packet activity."},
-	"/nodes":     {Title: "Nodes", Description: "Explore the MeshCore node and repeater directory."},
-	"/live":      {Title: "Live packet feed", Description: "Follow packets heard by this MeshCore observatory."},
-	"/channels":  {Title: "Channels", Description: "Explore public channel activity on the mesh."},
-	"/map":       {Title: "Coverage map", Description: "Explore MeshCore nodes and observed coverage."},
-	"/live-map":  {Title: "Live signal map", Description: "See packets and observed links across the mesh."},
-	"/analytics": {Title: "Network analytics", Description: "Explore observed mesh activity and link quality."},
-	"/topology":  {Title: "Mesh topology", Description: "Explore observed connections between MeshCore nodes."},
-	"/identity":  {Title: "Hash-ID planner", Description: "Inspect MeshCore public-key prefix ambiguity at each path width."},
-	"/observers": {Title: "Observers", Description: "Meet the receive-only stations listening to this mesh."},
-	"/contact":   {Title: "Contact us", Description: "Questions, problems or feedback about this MeshCore observatory."},
+	"/":              {Title: "MeshCore Observatory", Description: "Explore the mesh: nodes, coverage and packet activity."},
+	"/nodes":         {Title: "Nodes", Description: "Explore the MeshCore node and repeater directory."},
+	"/live":          {Title: "Live packet feed", Description: "Follow packets heard by this MeshCore observatory."},
+	"/channels":      {Title: "Channels", Description: "Explore public channel activity on the mesh."},
+	"/map":           {Title: "Coverage map", Description: "Explore MeshCore nodes and observed coverage."},
+	"/live-map":      {Title: "Live signal map", Description: "See packets and observed links across the mesh."},
+	"/analytics":     {Title: "Network analytics", Description: "Explore observed mesh activity and link quality."},
+	"/topology":      {Title: "Mesh topology", Description: "Explore observed connections between MeshCore nodes."},
+	"/identity":      {Title: "Hash-ID planner", Description: "Inspect MeshCore public-key prefix ambiguity at each path width."},
+	"/identity/keys": {Title: "Key table", Description: "Every MeshCore node's hash IDs beside its public key, name and last advert."},
+	"/observers":     {Title: "Observers", Description: "Meet the receive-only stations listening to this mesh."},
+	"/contact":       {Title: "Contact us", Description: "Questions, problems or feedback about this MeshCore observatory."},
 }
 
 func previewPath(path string) string {

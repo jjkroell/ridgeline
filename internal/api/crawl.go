@@ -36,7 +36,7 @@ func isSearchCrawler(r *http.Request) bool {
 var appRoutes = map[string]bool{
 	"/": true, "/about": true, "/account": true, "/admin": true, "/analytics": true,
 	"/channels": true, "/contact": true, "/faq": true, "/firmware-builder": true,
-	"/hash-ids": true, "/identity": true, "/live": true, "/live-map": true,
+	"/hash-ids": true, "/identity": true, "/identity/keys": true, "/live": true, "/live-map": true,
 	"/login": true, "/map": true, "/nodes": true, "/observers": true, "/privacy": true,
 	"/reset-password": true, "/settings": true, "/sos": true, "/topology": true,
 	"/verify-email": true,

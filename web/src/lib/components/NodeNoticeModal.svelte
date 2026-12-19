@@ -103,7 +103,7 @@
 					{:else}
 						It stopped {ago(r.lastSeen)} ago, for now.
 					{/if}
-					A node normally sends a fresh advert every few hours.
+					A node normally sends a fresh advert on average once every day or two.
 				</p>
 
 				<div>

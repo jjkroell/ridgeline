@@ -46,7 +46,7 @@ func (s *Server) notifyOwnerOfNotice(pubkey string, on bool, rep *analytics.Repe
 			if span < time.Minute {
 				span = time.Minute
 			}
-			paras = append(paras, fmt.Sprintf("It has been heard %d times in the last %s, up to %d in one hour. A node normally sends a fresh advert every few hours.",
+			paras = append(paras, fmt.Sprintf("It has been heard %d times in the last %s, up to %d in one hour. A node normally sends a fresh advert on average once every day or two.",
 				rep.Transmissions, roughDuration(span), rep.MaxPerHour))
 		}
 		if rep != nil && rep.ClockUnset {

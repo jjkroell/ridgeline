@@ -40,6 +40,7 @@
 	let ready = $state(true);
 	let loading = $state(false);
 	let loaded = $state(false);
+	let tried = $state(false); // auto-load once; after a failure, Refresh retries
 	let error = $state('');
 	let expanded = $state<Record<string, boolean>>({});
 
@@ -47,6 +48,7 @@
 	// the point — an admin should see "2 repeating now" without opening anything.
 	async function load() {
 		if (!auth.isAdmin) return;
+		tried = true;
 		loading = true;
 		error = '';
 		try {
@@ -61,14 +63,16 @@
 		}
 	}
 	$effect(() => {
-		if (auth.isAdmin && !loaded && !loading) load();
+		if (auth.isAdmin && !tried) load();
 	});
 
 	// An ack paired with the message it answers is shown inside that message's
 	// row: one case, not two.
 	const byHash = $derived(new Map(list.map((r) => [r.hash, r])));
 	const ackOf = (r: Repeat) => (r.ackHash ? byHash.get(r.ackHash) : undefined);
-	const cases = $derived(list.filter((r) => !(r.answersHash && byHash.has(r.answersHash))));
+	// Nodes an admin marked fixed on Mesh Health, quiet since: kept out of the list.
+	const fixedCount = $derived(list.filter((r) => r.fixedAt && !(r.answersHash && byHash.has(r.answersHash))).length);
+	const cases = $derived(list.filter((r) => !r.fixedAt && !(r.answersHash && byHash.has(r.answersHash))));
 	const active = $derived(cases.filter((r) => r.active || ackOf(r)?.active).length);
 
 	// The map marker switch: puts a ring on the node on every map, which opens
@@ -274,8 +278,13 @@
 					{/if}
 				</div>
 			{/each}
-			{#if loaded && ready && list.length === 0}
+			{#if loaded && ready && cases.length === 0}
 				<div class="text-fg-faint py-6 text-center text-sm {pad}">Nothing repeating in the last 24 h.</div>
+			{/if}
+			{#if fixedCount}
+				<div class="text-fg-faint py-2.5 text-xs {pad}">
+					{fixedCount} more from {fixedCount === 1 ? 'a device' : 'devices'} marked fixed on Mesh Health, quiet since. They come back here if they repeat again.
+				</div>
 			{/if}
 		</div>
 	{/if}

@@ -33,6 +33,14 @@ func (s *Server) adminRepeats(w http.ResponseWriter, _ *http.Request, _ store.Us
 		}
 		if list != nil {
 			rep.Repeats = s.matchRepeatKeys(s.nameRepeatObservers(list))
+			// Marked fixed on the mesh health meter and quiet since: say so.
+			fixed := s.store.HealthFixed(time.Now())
+			for i := range rep.Repeats {
+				r := &rep.Repeats[i]
+				if at, ok := fixed[strings.ToUpper(r.NodeKey)]; ok && r.NodeKey != "" && !r.LastSeen.After(at) {
+					r.FixedAt = at.UTC().Format(time.RFC3339)
+				}
+			}
 		}
 	}
 	writeJSON(w, rep)

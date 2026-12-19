@@ -345,11 +345,17 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	meshHealth := analytics.NewHealthMonitor()
 	apiServer.SetHealthMonitor(meshHealth)
 	apiServer.SetRetentionDays(cfg.ObservationRetentionDays)
-	healthKick := make(chan struct{}, 1)
+	healthKick := make(chan chan struct{})
 	apiServer.SetHealthKick(func() {
+		done := make(chan struct{})
 		select {
-		case healthKick <- struct{}{}:
-		default: // one already pending
+		case healthKick <- done:
+		case <-time.After(5 * time.Second):
+			return // the loop is busy; the next minute's pass picks it up
+		}
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
 		}
 	})
 	go runMeshHealth(ctx, st, engine, repeats, meshHealth, healthKick, log)
@@ -1057,7 +1063,7 @@ func runRepeatTracker(ctx context.Context, st *store.Store, t *analytics.RepeatT
 // of the last hour, so it is refreshed every 5 minutes only. A send on kick
 // (an admin marked a device fixed) re-scores at once.
 func runMeshHealth(ctx context.Context, st *store.Store, engine *analytics.Engine, repeats *analytics.RepeatTracker,
-	m *analytics.HealthMonitor, kick <-chan struct{}, log *slog.Logger) {
+	m *analytics.HealthMonitor, kick <-chan chan struct{}, log *slog.Logger) {
 	util, utilAt := -1.0, time.Time{}
 	lastBand := ""
 	eval := func() {
@@ -1104,8 +1110,9 @@ func runMeshHealth(ctx context.Context, st *store.Store, engine *analytics.Engin
 			return
 		case <-t.C:
 			eval()
-		case <-kick:
+		case done := <-kick:
 			eval()
+			close(done)
 		}
 	}
 }

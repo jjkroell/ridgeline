@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -184,5 +185,22 @@ func TestHealthFixedAdvertFlood(t *testing.T) {
 	in.Fixed[key] = now.Add(-7 * time.Hour)
 	if h := EvaluateHealth(in); len(h.Devices) != 1 {
 		t.Fatalf("window passed: %+v", h.Devices)
+	}
+}
+
+// An empty device list must reach the browser as [], not null: the meter's
+// pages read .length on it (v0.28.0: the first "fixed" emptied the list and
+// broke the Overview's "How the score is worked out" and the admin panel).
+func TestHealthMonitorEmptyListsAreNotNull(t *testing.T) {
+	m := NewHealthMonitor()
+	m.Set(EvaluateHealth(HealthInputs{Now: time.Now(), RepeatsReady: true, Nodes: healthNodes(), UtilPct: 3,
+		Details: map[string]*NodeDetail{}, Radio: DefaultRadio()}))
+	h, _ := m.Get()
+	b, err := json.Marshal(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"devices":[]`) {
+		t.Fatalf("devices not an empty list: %s", b)
 	}
 }

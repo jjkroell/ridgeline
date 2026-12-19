@@ -40,8 +40,10 @@
 	let error = $state('');
 
 	// From memory on the server: cheap, so load at once for the header count.
+	let tried = false; // auto-load once; after a failure, Refresh retries
 	async function load() {
 		if (!auth.isAdmin) return;
+		tried = true;
 		loading = true;
 		error = '';
 		try {
@@ -53,10 +55,10 @@
 		}
 	}
 	$effect(() => {
-		if (auth.isAdmin && !data && !loading) load();
+		if (auth.isAdmin && !tried) load();
 	});
 
-	const unnamed = $derived(data?.devices.filter((d) => !d.named).length ?? 0);
+	const unnamed = $derived((data?.devices ?? []).filter((d) => !d.named).length);
 
 	let fixing = $state('');
 	// The owner fixed it: what it did so far stops counting against the mesh.
@@ -74,8 +76,7 @@
 		error = '';
 		try {
 			await meshHealth.setFixed(auth.csrf, { pubkey, on, name });
-			// The server re-scores at once; give it a moment before reloading.
-			await new Promise((r) => setTimeout(r, 400));
+			// The server has already re-scored (it waits for that), so this is fresh.
 			await load();
 		} catch (e) {
 			error = `fixed: ${(e as Error).message ?? e}`;
@@ -181,7 +182,7 @@
 					</div>
 				</div>
 			{/each}
-			{#if data?.ready && data.devices.length === 0}
+			{#if data?.ready && !data.devices?.length}
 				<div class="text-fg-faint py-6 text-center text-sm {pad}">No devices are causing problems right now.</div>
 			{/if}
 		</div>

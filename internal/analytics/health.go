@@ -363,8 +363,10 @@ func (m *HealthMonitor) Get() (MeshHealth, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	h := m.last
-	h.Devices = append([]HealthDevice(nil), m.last.Devices...)
-	h.Factors = append([]HealthFactor(nil), m.last.Factors...)
+	// Copies that are never nil: an empty list must reach the browser as [],
+	// not null (the meter's pages read .length on it).
+	h.Devices = append([]HealthDevice{}, m.last.Devices...)
+	h.Factors = append([]HealthFactor{}, m.last.Factors...)
 	return h, m.set
 }
 

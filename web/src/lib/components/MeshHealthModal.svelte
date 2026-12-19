@@ -19,11 +19,12 @@
 	// Device severity is said in words, not the gauge's colours: the gauge's
 	// red/amber/green is the whole mesh's score, and a mesh can be Healthy
 	// with a device worth checking.
-	const now = $derived(health.devices.filter((d) => d.band === 'red'));
-	const check = $derived(health.devices.filter((d) => d.band === 'amber'));
-	const unnamed = $derived(health.devices.some((d) => !d.named));
+	const devices = $derived(health.devices ?? []);
+	const now = $derived(devices.filter((d) => d.band === 'red'));
+	const check = $derived(devices.filter((d) => d.band === 'amber'));
+	const unnamed = $derived(devices.some((d) => !d.named));
 	// Open the breakdown at first when there are no devices to list.
-	let why = $state(untrack(() => health.devices.length === 0));
+	let why = $state(untrack(() => !health.devices?.length));
 </script>
 
 {#snippet row(d: HealthDevice)}

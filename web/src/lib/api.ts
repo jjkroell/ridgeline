@@ -1623,6 +1623,8 @@ export interface Repeat {
   destNodes?: KeyMatch[];
   /** Has a verified owner (admin list only): the marker switch emails them. */
   claimed?: boolean;
+  /** Admin: marked fixed on the mesh health meter and quiet since. */
+  fixedAt?: string;
 }
 export interface RepeatsReport {
   ready: boolean;

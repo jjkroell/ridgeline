@@ -16,6 +16,7 @@ func (s *Server) SetHealthMonitor(m *analytics.HealthMonitor) { s.meshHealthMon 
 
 // SetHealthKick gives the server a way to have mesh health re-evaluated at
 // once (after an admin marks a device fixed) instead of on the next minute.
+// kick returns once the new evaluation is in, or gives up after a few seconds.
 func (s *Server) SetHealthKick(kick func()) { s.healthKick = kick }
 
 // meshHealthOf returns the latest evaluation, with each device's naming
@@ -65,27 +66,14 @@ func (s *Server) adminMeshHealth(w http.ResponseWriter, _ *http.Request, _ store
 	type fixed struct {
 		PublicKey string    `json:"publicKey"`
 		Name      string    `json:"name"`
-		Role      string    `json:"role"`
 		FixedAt   time.Time `json:"fixedAt"`
 	}
 	out := struct {
 		analytics.MeshHealth
 		Fixed []fixed `json:"fixed"`
 	}{MeshHealth: h, Fixed: []fixed{}}
-	if marks := s.store.HealthFixed(time.Now()); len(marks) > 0 {
-		byKey := map[string]*store.Node{}
-		if nodes, err := s.cachedNodes(); err == nil {
-			for i := range nodes {
-				byKey[strings.ToUpper(nodes[i].PublicKey)] = &nodes[i]
-			}
-		}
-		for pk, at := range marks {
-			f := fixed{PublicKey: pk, FixedAt: at}
-			if n := byKey[pk]; n != nil {
-				f.Name, f.Role = n.Name, n.Role
-			}
-			out.Fixed = append(out.Fixed, f)
-		}
+	for pk, at := range s.store.HealthFixed(time.Now()) {
+		out.Fixed = append(out.Fixed, fixed{PublicKey: pk, Name: s.store.NodeName(pk), FixedAt: at})
 	}
 	sort.Slice(out.Fixed, func(i, j int) bool { return out.Fixed[i].FixedAt.After(out.Fixed[j].FixedAt) })
 	writeJSON(w, out)

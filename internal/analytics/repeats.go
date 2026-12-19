@@ -173,6 +173,9 @@ type Repeat struct {
 	// Claimed: the node has a verified owner on Ridgeline (filled by the API,
 	// not the tracker) — so turning its map marker on or off emails them.
 	Claimed bool `json:"claimed,omitempty"`
+	// FixedAt: an admin marked the node fixed on the mesh health meter and it
+	// has not repeated since (filled by the admin API; the panel hides these).
+	FixedAt string `json:"fixedAt,omitempty"`
 }
 
 // KeyMatch is a known node whose public key starts with a packet's one-byte

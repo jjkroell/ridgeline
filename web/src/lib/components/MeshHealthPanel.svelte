@@ -126,7 +126,7 @@
 					{/each}
 					{#if d.perHour}
 						<div class="text-fg-faint mt-1 pl-5 text-xs tnum">
-							{d.perHour} extra transmissions in the last hour · {d.channelPct.toFixed(2)}% of the channel where heard
+							{d.perHour} extra transmissions in the last hour · {d.channelPct.toFixed(2)}% of the airtime where it was heard
 						</div>
 					{/if}
 					<div class="mt-1.5 flex justify-end pl-5">

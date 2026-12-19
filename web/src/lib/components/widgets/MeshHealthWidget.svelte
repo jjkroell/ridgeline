@@ -34,6 +34,9 @@
 	});
 
 	const ready = $derived(!!data?.ready);
+	const airLine = $derived(data?.utilKnown ? `The mesh was on the air ${data.utilPct.toFixed(1)}% of the last hour.` : '');
+	// On Harbour the shell's heading has room beside the score; put it there.
+	const headLabel = $derived(data ? (airLine ? `${data.label} · ${airLine}` : data.label) : '');
 	const total = $derived(data ? data.red + data.amber : 0);
 	const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 	/** One sentence on devices, worst first, so the card reads top to bottom. */
@@ -47,14 +50,14 @@
 	});
 </script>
 
-<WidgetShell stat={ready ? data!.score : null} statLabel={ready ? data!.label : ''} title={m.title} icon={m.icon}>
+<WidgetShell stat={ready ? data!.score : null} statLabel={ready ? headLabel : ''} title={m.title} icon={m.icon}>
 	{#if !data}
 		<div class="text-fg-faint px-5 py-10 text-center text-sm">Loading…</div>
 	{:else if !ready}
 		<div class="text-fg-faint px-5 py-10 text-center text-sm">Still measuring after a restart. Check back in a minute.</div>
 	{:else}
 		<!-- Side by side, so it fits a fixed-height Harbour widget as well as a card. -->
-		<div class="@container flex items-center gap-4 px-5 {theme.isApple ? 'py-1' : 'py-4'}">
+		<div class="flex items-center gap-4 px-5 {theme.isApple ? 'py-1' : 'py-4'}">
 			<button onclick={() => (open = true)} class="w-[40%] max-w-[170px] shrink-0" aria-label="Mesh health details">
 				<HealthGauge score={data.score} />
 			</button>
@@ -65,8 +68,8 @@
 						<span class="text-fg-faint tnum ml-1 text-xs">{data.score} out of 100</span>
 					</div>
 				{/if}
-				{#if data.utilKnown}
-					<p class="text-fg-dim @min-[28rem]:whitespace-nowrap">The mesh was on the air <span class="tnum text-fg">{data.utilPct.toFixed(1)}%</span> of the last hour.</p>
+				{#if data.utilKnown && !theme.isApple}
+					<p class="text-fg-dim">The mesh was on the air <span class="tnum text-fg">{data.utilPct.toFixed(1)}%</span> of the last hour.</p>
 				{/if}
 				<p class="text-fg-dim">{devicesLine}</p>
 				<button onclick={() => (open = true)} class="text-signal hover:underline text-xs font-600">

@@ -138,6 +138,27 @@ export function fmtNum(n: number): string {
 	return n.toLocaleString('en-US');
 }
 
+/** "2.9 GB database · 45 day history" for the Overview's observations tile. */
+export function dbLabel(st: { dbBytes?: number; retentionDays?: number } | null | undefined): string | undefined {
+	if (!st?.dbBytes) return undefined;
+	const days = st.retentionDays ? ` · ${st.retentionDays} day history` : '';
+	return `${fmtBytes(st.dbBytes)} database${days}`;
+}
+
+/** A byte count in decimal units (1 kB = 1000 B), one decimal above bytes. */
+export function fmtBytes(n: number): string {
+	if (!Number.isFinite(n) || n <= 0) return '0 B';
+	if (n < 1000) return `${Math.round(n)} B`;
+	const units = ['kB', 'MB', 'GB', 'TB'];
+	let v = n / 1000;
+	let i = 0;
+	while (v >= 1000 && i < units.length - 1) {
+		v /= 1000;
+		i++;
+	}
+	return `${v.toFixed(1)} ${units[i]}`;
+}
+
 // Observer clock-skew (median RX-time deviation, ms): tight = healthy clock,
 // large = drifting. Shared by the analytics + observer views.
 export function skewColor(ms?: number): string {

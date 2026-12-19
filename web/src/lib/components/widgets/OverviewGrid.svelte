@@ -21,6 +21,7 @@
 	import ActivityWidget from './ActivityWidget.svelte';
 	import ObserversWidget from './ObserversWidget.svelte';
 	import ChannelsWidget from './ChannelsWidget.svelte';
+	import MeshHealthWidget from './MeshHealthWidget.svelte';
 
 	let { base = '', nodes = [], stats = null }: { base?: string; nodes?: Node[]; stats?: Stats | null } =
 		$props();
@@ -37,7 +38,8 @@
 		minimap: MiniMapWidget,
 		activity: ActivityWidget,
 		observers: ObserversWidget,
-		channels: ChannelsWidget
+		channels: ChannelsWidget,
+		meshhealth: MeshHealthWidget
 	};
 
 	type Item = { id: string; n: number };

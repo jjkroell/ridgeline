@@ -8,7 +8,7 @@
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import QRCode from 'qrcode';
 	import { copyText } from '$lib/mobile/context-menu.svelte';
-	import { api, type Node, type NodeAnalytics, type NodeObserverStat, type BlockEntry, type RFNeighbors, type NodeHistoryEntry } from '$lib/api';
+	import { api, type Node, type NodeAnalytics, type NodeObserverStat, type BlockEntry, type RFNeighbors, type NodeHistoryEntry, type Repeat } from '$lib/api';
 	import { ago, shortKey, fmtNum, fmtSnr, snrColor, roleColor, roleLabel, nodeStatus, lastHeard, fmtRadio, fmtCoord, fmtAirtime, fmtClockDrift, clockDriftLevel } from '$lib/format';
 	import { nodeHashId } from '$lib/hash-ids';
 	import { favorites } from '$lib/favorites.svelte';
@@ -18,6 +18,7 @@
 	import { hasWebGL } from '$lib/webgl';
 	import LeafletInset from '$lib/components/LeafletInset.svelte';
 	import NodeAdmin from '$lib/components/NodeAdmin.svelte';
+	import { nodeNotices } from '$lib/node-notices.svelte';
 	import ObserverBadge from '$lib/components/ObserverBadge.svelte';
 	import PayloadTag from '$lib/components/PayloadTag.svelte';
 	import LiveGroupModal from '$lib/components/LiveGroupModal.svelte';
@@ -31,6 +32,7 @@
 	let quarantined = $state(false);
 	let block = $state<BlockEntry | null>(null);
 	let rf = $state<RFNeighbors | null>(null);
+	let repeating = $state<Repeat[]>([]);
 	let loaded = $state(false);
 	let qrSvg = $state('');
 	let contactUri = $state('');
@@ -43,6 +45,7 @@
 			node = resp.node ? { ...resp.node, observerId: resp.observerId, lastObserved: resp.lastObserved } : null;
 			detail = resp.detail;
 			rf = resp.rfNeighbors ?? null;
+			repeating = resp.repeating ?? [];
 			quarantined = !!resp.quarantined;
 			block = resp.block ?? null;
 			nodesList = list;
@@ -275,6 +278,35 @@
 			<span class="font-mono text-xs" style="color:{status.color}">{status.label}</span>
 			{#if node.observerId}<span class="ml-auto"><ObserverBadge id={node.observerId} variant="link" mobile /></span>{/if}
 		</div>
+
+		<!-- Repeating advert (see NodeDetail.svelte for the reasoning). -->
+		{#each repeating as r (r.hash)}
+			<div class="border-coral/40 bg-coral/5 mb-3 rounded-2xl border px-4 py-3">
+				<div class="text-coral flex items-center gap-2 text-sm font-600">
+					<span class="bg-coral inline-block h-2 w-2 shrink-0 rounded-full"></span>
+					{r.active ? 'Sending the same advert over and over' : 'Was sending the same advert over and over'}
+				</div>
+				<div class="text-coral/80 mt-1 text-xs tnum">
+					{r.transmissions.toLocaleString()} times in {ago(r.firstSeen)}{r.kind === 'rapid' ? `, up to ${r.maxPerHour} an hour` : ''} · {r.active
+						? 'still going'
+						: `stopped ${ago(r.lastSeen)}`}
+				</div>
+				<div class="text-fg-dim mt-1.5 text-xs">
+					{#if r.clockUnset}
+						Every copy carries the time a node's clock shows just after starting up, so it keeps restarting —
+						often a weak battery, failing solar supply or brown-out. Worth checking the power.
+					{:else}
+						Every copy is byte-for-byte identical. Repeaters drop them as duplicates, but each still uses airtime.
+					{/if}
+				</div>
+				{#if nodeNotices.isHidden(pubkey)}
+					<div class="text-fg-faint mt-1.5 text-xs">
+						You've hidden its marker on your maps.
+						<button type="button" onclick={() => nodeNotices.setHidden(pubkey, false)} class="text-signal">Show it again</button>
+					</div>
+				{/if}
+			</div>
+		{/each}
 
 		<!-- pubkey -->
 		<div class="border-line/60 bg-panel mb-3 rounded-2xl border px-4 py-3">

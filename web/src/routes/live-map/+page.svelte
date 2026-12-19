@@ -1,10 +1,13 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import Seo from '$lib/components/Seo.svelte';
 	import maplibregl from 'maplibre-gl';
 	import { sosSpots, SosRings } from '$lib/sos-map';
+	import { NoticeRings } from '$lib/notice-map';
+	import { nodeNotices } from '$lib/node-notices.svelte';
+	import NoticeChips from '$lib/components/NoticeChips.svelte';
 	import { sos } from '$lib/sos.svelte';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import type { Feature, FeatureCollection } from 'geojson';
@@ -47,6 +50,10 @@
 	// Pulsing red rings over the nodes of recent #sos alert senders.
 	let sosRings = $state<SosRings | null>(null);
 	$effect(() => sosRings?.update(sosSpots(located, sos.ringAlerts)));
+	// Admin notices on nodes (repeating adverts): ring + explanation modal.
+	let noticeRings = $state<NoticeRings | null>(null);
+	$effect(() => noticeRings?.update(nodeNotices.visible));
+	$effect(() => untrack(() => nodeNotices.watch()));
 	let webglOk = $state(true);
 	let fbBanner = $state(true); // WebGL-free banner open? (offsets the Map Control panel below it)
 	let ready = false;
@@ -409,6 +416,7 @@
 		});
 		map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'bottom-right');
 		sosRings = new SosRings(map);
+		noticeRings = new NoticeRings(map);
 		map.on('load', () => {
 			map?.resize();
 			if (basemapHasHillshade(currentBasemap)) ensureHillshade(map!, basemapLight);
@@ -488,8 +496,10 @@
 				<ChimeControls />
 			</MapRoleFilter>
 			<BasemapSelector posClass={fbBanner ? 'top-16 right-3' : 'top-3 right-3'} />
-			<div class="pointer-events-none absolute {fbBanner ? 'top-16' : 'top-3'} left-1/2 z-10 flex w-[calc(100%-26rem)] min-w-[220px] -translate-x-1/2 justify-center">
+			<div class="pointer-events-none absolute {fbBanner ? 'top-16' : 'top-3'} left-1/2 z-10 flex w-[calc(100%-26rem)] min-w-[220px] -translate-x-1/2 flex-col items-center gap-2">
 				<div class="pointer-events-auto"><SeasonalControls /></div>
+				<!-- No rings without WebGL: every marked node gets a chip. -->
+				<NoticeChips all />
 			</div>
 		{:else}
 		<div bind:this={mapEl} class="h-full w-full"></div>
@@ -499,6 +509,8 @@
 		<div data-map-center class="pointer-events-none absolute top-3 left-1/2 z-10 flex w-[calc(100%-26rem)] min-w-[220px] -translate-x-1/2 flex-col items-center gap-2">
 			<div class="pointer-events-auto"><CopyMapLink url={linkUrl} /></div>
 			<div class="pointer-events-auto"><SeasonalControls /></div>
+			<!-- Marked nodes with no position (no ring to tap). -->
+			<NoticeChips />
 		</div>
 
 		<MapRoleFilter bind:selected={selectedRoles} title="Map Control" bind:open={mapCtrlOpen}>

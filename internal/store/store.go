@@ -6,6 +6,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -290,6 +291,32 @@ CREATE TABLE IF NOT EXISTS sos_resolved (
 	resolved_at TEXT NOT NULL,             -- server time (RFC3339); alerts up to it are cleared
 	user_id     INTEGER NOT NULL DEFAULT 0 -- the admin who cleared it
 );
+-- Map notices an admin put on a node (node_notices.go): a marker on every map
+-- over the node that opens an explanation. kind says which (only "repeating"
+-- so far: its advert is being re-sent with identical bytes); hash is the
+-- packet it was about. One per node; deleting the row takes the marker off.
+CREATE TABLE IF NOT EXISTS node_notices (
+	pubkey  TEXT PRIMARY KEY,
+	kind    TEXT NOT NULL,
+	hash    TEXT NOT NULL DEFAULT '',
+	set_at  TEXT NOT NULL,
+	user_id INTEGER NOT NULL DEFAULT 0
+);
+-- Devices on the mesh health meter (mesh_health.go) that an admin confirmed may
+-- be named publicly. Until then the public meter lists them without a name.
+CREATE TABLE IF NOT EXISTS mesh_health_named (
+	pubkey   TEXT PRIMARY KEY,
+	named_at TEXT NOT NULL,
+	user_id  INTEGER NOT NULL DEFAULT 0
+);
+-- A signed-in user who hid a node's map notice on their own maps. Cleared for
+-- the node when an admin takes the notice off, so a later notice shows again.
+CREATE TABLE IF NOT EXISTS node_notice_hides (
+	user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	pubkey    TEXT NOT NULL,
+	hidden_at TEXT NOT NULL,
+	PRIMARY KEY (user_id, pubkey)
+);
 -- Survey answers (api/survey.go): one row per submission, the answers as the
 -- server's own normalised JSON. user_id is 0 for a visitor who wasn't signed in.
 CREATE TABLE IF NOT EXISTS survey_responses (
@@ -376,6 +403,9 @@ type Store struct {
 	// re-synced daily (RecountObservations) to absorb external tools.
 	obsCount atomic.Int64
 
+	// path is the database file, for reporting its size on disk.
+	path string
+
 	db *sql.DB
 	mu sync.Mutex // serializes writes (single-writer model)
 
@@ -457,6 +487,14 @@ type Store struct {
 	sosLastAlert string            // newest #sos message with an emergency word (RFC3339)
 	sosAlerts    []SOSAlertSender  // who sent the alerts in the last SOSAlertWindow (the maps ring them)
 	sosResolved  map[string]string // sender → when an admin cleared their ring (RFC3339)
+
+	// Map notices on nodes (node_notices.go), read on every map poll.
+	noticeMu sync.RWMutex
+	notices  map[string]NodeNotice
+
+	// Mesh health devices an admin confirmed may be named (mesh_health.go).
+	healthNamedMu sync.RWMutex
+	healthNamed   map[string]string // pubkey → named_at
 
 	// season is the admin's seasonal-theme switch (site_settings "season"):
 	// "" = none chosen, follow each theme's dates; "none" = all off; else a theme id.
@@ -691,7 +729,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("store: normalize radio: %w", err)
 	}
-	s := &Store{db: db, needAdvertTxBackfill: needAdvertTxBackfill, removedChans: map[string]bool{}}
+	s := &Store{db: db, path: path, needAdvertTxBackfill: needAdvertTxBackfill, removedChans: map[string]bool{}}
 	if err := s.loadBlocklist(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: load blocklist: %w", err)
@@ -718,6 +756,14 @@ func Open(path string) (*Store, error) {
 	if err := s.loadSOSResolved(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: load sos resolved: %w", err)
+	}
+	if err := s.loadNodeNotices(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: load node notices: %w", err)
+	}
+	if err := s.loadHealthNamed(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: load mesh health names: %w", err)
 	}
 	if err := s.loadSeason(); err != nil {
 		db.Close()
@@ -1187,6 +1233,23 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// DBBytes is the database's size on disk: the main file plus its WAL, which
+// holds recent writes until the next checkpoint. A file stat, no query.
+// 0 for an in-memory database or when the file can't be read.
+func (s *Store) DBBytes() int64 {
+	if s.path == "" || strings.HasPrefix(s.path, ":memory:") || strings.HasPrefix(s.path, "file::memory:") {
+		return 0
+	}
+	file := strings.TrimPrefix(strings.SplitN(s.path, "?", 2)[0], "file:")
+	var n int64
+	for _, f := range []string{file, file + "-wal"} {
+		if info, err := os.Stat(f); err == nil {
+			n += info.Size()
+		}
+	}
+	return n
 }
 
 // RecountObservations resets the in-memory observation count from the table.

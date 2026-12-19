@@ -2,6 +2,7 @@
 // most recent live events plus connection state, as Svelte 5 runes.
 import { serverNow } from '$lib/server-clock.svelte';
 import { api, type LiveEvent, type LiveNode } from './api';
+import { packetSize } from './packet-size';
 
 // Keep roughly the last hour of events in the rolling buffer. The live feed
 // renders this whole window; live-map takes its own newest-N slices from it.
@@ -11,6 +12,7 @@ const MAX_EVENTS = 5000;
 // Per-minute packet counts are kept apart from that buffer, which on a busy
 // mesh (each packet heard by many observers) holds only a minute or two.
 const KEEP_MINUTES = 16;
+const BPS_WINDOW_MS = 15_000;
 
 /** A collapsed set of related live events shown as one feed row. */
 export interface LiveGroup {
@@ -79,6 +81,15 @@ class LiveFeed {
 	events = $state<LiveEvent[]>([]);
 	connected = $state(false);
 	total = $state(0);
+	/** Bytes sent on the air this session, from the live socket: each distinct
+	 *  transmission (packet + relay path) once at its real size, so every relay
+	 *  counts but a second observer hearing the same one does not. */
+	bytesTotal = $state(0);
+	/** Distinct transmissions (packet + relay path) and their sizes, for
+	 *  bytes per second. Each relay is a real transmission on the air. */
+	#tx: { t: number; bytes: number }[] = [];
+	#txKeys = new Map<string, number>();
+	#firstLive = 0;
 	/** Distinct packets per clock minute (key: epoch minute), last KEEP_MINUTES. */
 	perMinute = $state<Record<number, number>>({});
 	#hashMinute = new Map<string, number>();
@@ -129,6 +140,35 @@ class LiveFeed {
 		if (now - this.#arrivedPruned < 10_000) return;
 		this.#arrivedPruned = now;
 		for (const [k, t] of this.#arrived) if (now - t > 60_000) this.#arrived.delete(k);
+	}
+
+	#countBytes(ev: LiveEvent) {
+		const now = performance.now();
+		if (!this.#firstLive) this.#firstLive = now;
+		const size = packetSize(ev);
+		const key = ev.messageHash + ':' + (ev.path ?? []).join(',');
+		if (!this.#txKeys.has(key)) {
+			this.#txKeys.set(key, now);
+			this.#tx.push({ t: now, bytes: size });
+			this.bytesTotal += size;
+		}
+		// Forget packets after 10 minutes: a flood is over long before that.
+		const cutoff = now - 600_000;
+		if (this.#tx.length && this.#tx[0].t < now - BPS_WINDOW_MS - 5_000) {
+			this.#tx = this.#tx.filter((x) => x.t >= now - BPS_WINDOW_MS);
+			for (const [k, t] of this.#txKeys) if (t < cutoff) this.#txKeys.delete(k);
+		}
+	}
+
+	/** Average bytes per second of distinct transmissions over the last 15 seconds
+	 *  (or since the feed connected, if that is shorter). */
+	bytesPerSec(now = performance.now()): number {
+		if (!this.#firstLive) return 0;
+		const from = now - BPS_WINDOW_MS;
+		let sum = 0;
+		for (let i = this.#tx.length - 1; i >= 0 && this.#tx[i].t >= from; i--) sum += this.#tx[i].bytes;
+		const span = Math.min(BPS_WINDOW_MS, Math.max(now - this.#firstLive, 5_000));
+		return (sum * 1000) / span;
 	}
 
 	start() {
@@ -193,6 +233,7 @@ class LiveFeed {
 					.filter((x) => +new Date(x.receivedAt) >= cutoff)
 					.slice(0, MAX_EVENTS);
 				this.total += 1;
+				this.#countBytes(ev);
 			} catch {
 				/* ignore malformed frames */
 			}

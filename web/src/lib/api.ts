@@ -6,6 +6,10 @@ export interface Stats {
   observers: number;
   observations: number;
   lastPacketAt?: string;
+  /** Database size on disk in bytes (main file + WAL). */
+  dbBytes?: number;
+  /** Days of observations kept; absent = kept forever. */
+  retentionDays?: number;
 }
 
 export interface Node {
@@ -288,6 +292,8 @@ export interface NodeDetailResponse {
   /** That observer's last packet or live status. */
   lastObserved?: string;
   rfNeighbors?: RFNeighbors;
+  /** This node's adverts being re-sent with identical bytes in the last 24 h. */
+  repeating?: Repeat[];
   /** Set when the node is quarantined as suspected injected traffic. */
   quarantined?: boolean;
   block?: BlockEntry;
@@ -1559,4 +1565,146 @@ export const adminEmailLog = {
       "/api/admin/email-log" + (qs ? "?" + qs : ""),
     );
   },
+};
+
+// ---- Repeating packets (identical bytes re-sent; see analytics.RepeatTracker) ----
+
+export interface KeyMatch {
+  pubkey: string;
+  name?: string;
+  role?: string;
+  lastSeen?: string;
+}
+
+export interface RepeatObserver {
+  id: string;
+  name?: string;
+  /** Separate transmissions this observer heard over 24 h. */
+  transmissions: number;
+  lastSeen: string;
+}
+export interface Repeat {
+  hash: string;
+  payloadType: string;
+  routeType: string;
+  /** "rapid": many times an hour. "recurring": keeps coming back over the day. */
+  kind: 'rapid' | 'recurring';
+  /** Heard within the last 15 minutes. */
+  active: boolean;
+  /** Most transmissions one observer heard in the last hour / any hour of 24. */
+  perHour: number;
+  maxPerHour: number;
+  /** Comebacks at least 10 minutes apart over 24 h. */
+  returns: number;
+  transmissions: number;
+  intervalSec: number;
+  firstSeen: string;
+  lastSeen: string;
+  hops: number;
+  nodeKey?: string;
+  nodeName?: string;
+  advertAt?: string;
+  /** The advert's own time is long before it was heard: sent at boot with the
+   *  clock not set. Rapid + clockUnset = a reboot loop. */
+  clockUnset?: boolean;
+  sourceHash?: string;
+  destHash?: string;
+  observers: RepeatObserver[];
+  /** Fixed schedule: every burst lands on a whole multiple of this. */
+  periodSec?: number;
+  /** Slots on that schedule nobody heard. */
+  missedSlots?: number;
+  /** On an Ack: the repeating message it answers, burst after burst. */
+  answersHash?: string;
+  /** On a message: the repeating Ack that answers it. */
+  ackHash?: string;
+  /** Known nodes whose key starts with sourceHash / destHash (a shortlist). */
+  sourceNodes?: KeyMatch[];
+  destNodes?: KeyMatch[];
+  /** Has a verified owner (admin list only): the marker switch emails them. */
+  claimed?: boolean;
+}
+export interface RepeatsReport {
+  ready: boolean;
+  evaluatedAt?: string;
+  repeats: Repeat[];
+}
+export const repeats = {
+  list: () => get<RepeatsReport>("/api/admin/repeats"),
+};
+
+/** A marker an admin put on a node for every map (GET /api/notices). */
+export interface MapNotice {
+  publicKey: string;
+  kind: 'repeating';
+  hash?: string;
+  setAt: string;
+  name: string;
+  role?: string;
+  latitude?: number;
+  longitude?: number;
+  /** What the server knows now; absent once it has gone 24 h unheard. */
+  repeat?: Repeat;
+}
+export const notices = {
+  list: () => get<MapNotice[]>("/api/notices"),
+  /** Admin: put the marker on a node, or take it off. `name` only words the admin log. */
+  set: (csrf: string, body: { pubkey: string; on: boolean; hash?: string; name?: string }) =>
+    mutate<unknown>("/api/admin/notices", "POST", csrf, body),
+  /** Signed-in user: the markers they've hidden on their own maps. */
+  hidden: () => get<{ hidden: string[] }>("/api/account/notice-hides"),
+  setHidden: (csrf: string, pubkey: string, hidden: boolean) =>
+    mutate<unknown>("/api/account/notice-hides", "POST", csrf, { pubkey, hidden }),
+};
+
+/** One reason a device is on the mesh health meter. */
+export interface HealthCause {
+  /** "loop": re-sending the same packet; "adverts": advertising far too often. */
+  code: 'loop' | 'adverts';
+  text: string;
+}
+/** A device hurting the mesh. publicKey/name are only public once an admin named it. */
+export interface HealthDevice {
+  publicKey?: string;
+  name?: string;
+  role?: string;
+  /** red: hurting the mesh now; amber: worth a look. */
+  band: 'red' | 'amber';
+  causes: HealthCause[];
+  /** Extra transmissions in the last hour. */
+  perHour: number;
+  /** Share of an hour of channel time they cost, where heard. */
+  channelPct: number;
+  lastSeen: string;
+  named: boolean;
+  /** Admin view only: it has a verified owner. */
+  claimed?: boolean;
+}
+export interface HealthFactor {
+  label: string;
+  points: number;
+  detail: string;
+}
+/** GET /api/mesh-health. */
+export interface MeshHealth {
+  generatedAt: string;
+  ready: boolean;
+  score: number;
+  band: 'green' | 'amber' | 'red' | '';
+  label: string;
+  utilPct: number;
+  utilKnown: boolean;
+  wastePct: number;
+  factors: HealthFactor[];
+  devices: HealthDevice[];
+  red: number;
+  amber: number;
+}
+export const meshHealth = {
+  get: () => get<MeshHealth>("/api/mesh-health"),
+  /** Admin: every device, named. */
+  admin: () => get<MeshHealth>("/api/admin/mesh-health"),
+  /** Admin: let a device be named on the public meter, or stop. `name` only words the admin log. */
+  setNamed: (csrf: string, body: { pubkey: string; on: boolean; name?: string }) =>
+    mutate<unknown>("/api/admin/mesh-health/name", "POST", csrf, body),
 };

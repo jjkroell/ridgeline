@@ -58,11 +58,18 @@ type Server struct {
 	sitemapCache sitemapCache
 	// activity serves node heatmaps from memory (see analytics.ActivityIndex);
 	// nil, or not yet backfilled, falls back to scanning.
-	activity  *analytics.ActivityIndex
-	up        websocket.Upgrader
-	analytics *analytics.Engine
-	keyChal   *keyChallengeStore // pending private-key ownership challenges
-	mail      mailSender         // outbound transactional email (nil/disabled ok)
+	activity *analytics.ActivityIndex
+	// repeats finds packets re-sent with identical bytes (see repeats.go).
+	repeats *analytics.RepeatTracker
+	// health is the mesh health meter (mesh_health.go).
+	meshHealthMon *analytics.HealthMonitor
+	// retentionDays is how many days of observations are kept (0 = forever),
+	// reported by /api/stats so the Overview can say how much history it holds.
+	retentionDays int
+	up            websocket.Upgrader
+	analytics     *analytics.Engine
+	keyChal       *keyChallengeStore // pending private-key ownership challenges
+	mail          mailSender         // outbound transactional email (nil/disabled ok)
 	// contactTo is the fallback contact mailbox (see SetContactTo).
 	// Empty disables the endpoint; the submitter never chooses a recipient.
 	contactTo string
@@ -104,6 +111,8 @@ type Server struct {
 	// so without these one account could flood an owner's inbox.
 	noteLimiter     *rateLimiter
 	noteMailLimiter *rateLimiter
+	// noticeMailLimiter bounds map-notice emails per node owner (notice_mail.go).
+	noticeMailLimiter *rateLimiter
 	// sosMail batches #sos alert emails (see sos_alerts.go).
 	sosMail sosNotifier
 	// shareLimiter bounds share grants per owner: sharing by email answers
@@ -176,10 +185,11 @@ func New(st *store.Store, log *slog.Logger, version, webDir string) *Server {
 		channelLimiter: newRateLimiter(1.0/10, 8),
 		// Notes: ~10 per author then 1 every 30s. Owner emails: ~3 then 1 every
 		// 10 min per owner; past that the note still posts, it just isn't mailed.
-		noteLimiter:     newRateLimiter(1.0/30, 10),
-		noteMailLimiter: newRateLimiter(1.0/600, 3),
-		shareLimiter:    newRateLimiter(1.0/60, 10), // ~10 then 1/min per owner
-		sosMail:         sosNotifier{coalesce: sosAlertCoalesce, minGap: sosAlertMinGap},
+		noteLimiter:       newRateLimiter(1.0/30, 10),
+		noteMailLimiter:   newRateLimiter(1.0/600, 3),
+		noticeMailLimiter: newRateLimiter(1.0/600, 4), // on+off twice, then 1 per 10 min
+		shareLimiter:      newRateLimiter(1.0/60, 10), // ~10 then 1/min per owner
+		sosMail:           sosNotifier{coalesce: sosAlertCoalesce, minGap: sosAlertMinGap},
 	}
 }
 
@@ -197,6 +207,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/page-summary", s.pageSummaryAPI)
 	mux.HandleFunc("GET /api/nodes", s.nodes)
 	mux.HandleFunc("GET /api/nodes/{pubkey}", s.nodeDetail)
+	mux.HandleFunc("GET /api/notices", s.notices)
+	mux.HandleFunc("GET /api/mesh-health", s.meshHealth)
+	mux.HandleFunc("GET /api/account/notice-hides", s.requireUser(s.noticeHides))
+	mux.HandleFunc("POST /api/account/notice-hides", s.requireUser(s.setNoticeHide))
 	mux.HandleFunc("GET /api/nodes/{pubkey}/history", s.nodeHistory)
 	mux.HandleFunc("GET /api/nodes/{pubkey}/observers", s.nodeObservers)
 	mux.HandleFunc("GET /api/nodes/{pubkey}/heatmap", s.nodeHeatmap)
@@ -328,6 +342,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/contact/{id}/github", s.requireAdminUser(s.adminSuggestionToGitHub))
 	mux.HandleFunc("POST /api/admin/users/delete", s.requireAdminUser(s.adminDeleteUser))
 	mux.HandleFunc("GET /api/admin/detect", s.requireAdminUser(s.adminDetect))
+	mux.HandleFunc("GET /api/admin/repeats", s.requireAdminUser(s.adminRepeats))
+	mux.HandleFunc("POST /api/admin/notices", s.requireAdminUser(s.adminSetNotice))
+	mux.HandleFunc("GET /api/admin/mesh-health", s.requireAdminUser(s.adminMeshHealth))
+	mux.HandleFunc("POST /api/admin/mesh-health/name", s.requireAdminUser(s.adminSetHealthNamed))
 	mux.HandleFunc("GET /api/admin/blocklist", s.requireAdminUser(s.adminBlocklist))
 	mux.HandleFunc("POST /api/admin/block", s.requireAdminUser(s.adminBlock))
 	mux.HandleFunc("DELETE /api/admin/block", s.requireAdminUser(s.adminUnblock))
@@ -537,8 +555,12 @@ func (s *Server) stats(w http.ResponseWriter, _ *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	st.RetentionDays = s.retentionDays
 	writeJSON(w, st)
 }
+
+// SetRetentionDays records how many days of observations the daemon keeps.
+func (s *Server) SetRetentionDays(days int) { s.retentionDays = days }
 
 // nodeWithLiveness augments a stored node with its recent relay activity so the
 // UI can compute a true "alive in the mesh" status (advert recency OR traffic).
@@ -675,6 +697,9 @@ func (s *Server) nodeDetail(w http.ResponseWriter, r *http.Request) {
 		LastObserved string `json:"lastObserved,omitempty"`
 		// RFNeighbors: published zero-hop neighbour tables (see neighbors.go).
 		RFNeighbors *RFNeighbors `json:"rfNeighbors,omitempty"`
+		// Repeating: this node's adverts being re-sent with identical bytes in
+		// the last 24 h — a stuck node, usually a reboot loop.
+		Repeating []analytics.Repeat `json:"repeating,omitempty"`
 	}{Node: node}
 	if node != nil {
 		if obs, err := s.observersByNode(); err == nil {
@@ -683,6 +708,7 @@ func (s *Server) nodeDetail(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		resp.RFNeighbors = s.rfNeighbors(node.PublicKey, nodes)
+		resp.Repeating = s.nodeRepeats(node.PublicKey)
 	}
 	if s.analytics != nil && node != nil {
 		d, gen := s.analytics.Get(node.PublicKey)

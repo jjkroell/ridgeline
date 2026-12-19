@@ -1,11 +1,14 @@
 <script lang="ts">
 	import Seo from '$lib/components/Seo.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import { goto } from '$app/navigation';
 	import maplibregl from 'maplibre-gl';
 	import { sosSpots, SosRings } from '$lib/sos-map';
+	import { NoticeRings } from '$lib/notice-map';
+	import { nodeNotices } from '$lib/node-notices.svelte';
+	import NoticeChips from '$lib/components/NoticeChips.svelte';
 	import { sos } from '$lib/sos.svelte';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import type { FeatureCollection } from 'geojson';
@@ -38,6 +41,10 @@
 	// Pulsing red rings over the nodes of recent #sos alert senders.
 	let sosRings = $state<SosRings | null>(null);
 	$effect(() => sosRings?.update(sosSpots(nodes, sos.ringAlerts)));
+	// Admin notices on nodes (repeating adverts): ring + explanation modal.
+	let noticeRings = $state<NoticeRings | null>(null);
+	$effect(() => noticeRings?.update(nodeNotices.visible));
+	$effect(() => untrack(() => nodeNotices.watch()));
 	let webglOk = $state(true);
 	let fbBanner = $state(true); // WebGL-free banner open? (offsets the basemap selector below it)
 	let nodes = $state<Node[]>([]);
@@ -310,6 +317,7 @@
 		map.on('moveend', syncUrl);
 		map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'bottom-right');
 		sosRings = new SosRings(map);
+		noticeRings = new NoticeRings(map);
 		map.on('load', () => {
 			if (!map) return;
 			map.resize();
@@ -340,6 +348,8 @@
 			notice="WebGL is disabled — showing the basic live map. Enable WebGL for terrain and the full-fidelity animation."
 		/>
 		<BasemapSelector compact posClass={fbBanner ? 'top-16 left-3' : 'top-3 left-3'} />
+		<!-- No rings without WebGL: every marked node gets a chip. -->
+		<div class="pointer-events-none absolute {fbBanner ? 'top-32' : 'top-14'} right-3 left-16 z-10 flex justify-center"><NoticeChips all compact /></div>
 	{:else}
 	<div bind:this={mapEl} data-map-canvas class="h-full w-full"></div>
 	<div class="absolute top-3 left-3 z-20"><CopyMapLink url={linkUrl} compact /></div>
@@ -347,6 +357,8 @@
 		<LivePill detail="{nodes.length} nodes on the map · {pulseCount} animating now" onnode={openNode} />
 	</div>
 	<BasemapSelector compact posClass="top-14 left-3" />
+	<!-- Marked nodes with no position (no ring to tap). -->
+	<div class="pointer-events-none absolute top-14 right-14 left-16 z-10 flex justify-center"><NoticeChips compact /></div>
 	{/if}
 	<!-- Bottom-left: packet speed (tap to step ¼× … 3×) and the seasonal theme toggle (only in season). -->
 	<div class="absolute right-16 bottom-3 left-3 z-20 flex flex-wrap-reverse gap-2">

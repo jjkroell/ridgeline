@@ -3,10 +3,13 @@
 	import { onMount } from 'svelte';
 	import { api, type Stats, type Node } from '$lib/api';
 	import { live } from '$lib/live.svelte';
-	import { ago, fmtNum } from '$lib/format';
+	import { ago, fmtNum, fmtBytes, dbLabel } from '$lib/format';
 	import { overview } from '$lib/overview.svelte';
 	import OverviewGrid from '$lib/components/widgets/OverviewGrid.svelte';
 	import OverviewCustomizer from '$lib/components/widgets/OverviewCustomizer.svelte';
+	import { packetsInAir } from '$lib/packets-in-air.svelte';
+	import StatInfoModal from '$lib/components/StatInfoModal.svelte';
+	import { portal } from '$lib/portal';
 
 	let stats = $state<Stats | null>(null);
 	let nodes = $state<Node[]>([]);
@@ -27,13 +30,15 @@
 	});
 
 	// See the desktop Overview: one live event per observer report.
-	let sessionTip = $state(false);
+	const air = packetsInAir(() => nodes);
+	let info = $state<'air' | 'session' | null>(null);
+	const infoFor: Record<string, 'air' | 'session'> = { 'In the air': 'air', Session: 'session' };
 
 	const kpis = $derived([
-		{ label: 'Nodes', value: stats?.nodes ?? 0, accent: true },
-		{ label: 'Observers', value: stats?.observers ?? 0, accent: false },
-		{ label: 'Packets', value: stats?.observations ?? 0, accent: false },
-		{ label: 'Session', value: live.total, accent: false }
+		{ label: 'Nodes', value: stats?.nodes ?? 0, accent: true, sub: '' },
+		{ label: 'In the air', value: air.count, accent: false, sub: `${fmtBytes(air.bps)}/s` },
+		{ label: 'Packets', value: stats?.observations ?? 0, accent: false, sub: dbLabel(stats)?.replace(' · ', '\n') ?? '' },
+		{ label: 'Session', value: live.total, accent: false, sub: fmtBytes(live.bytesTotal) }
 	]);
 </script>
 
@@ -71,7 +76,7 @@
 				{#if k.accent}<div class="from-signal/[0.08] absolute inset-0 bg-gradient-to-br to-transparent"></div>{/if}
 				<div class="relative">
 					<div class="label flex items-center gap-1.5">
-						{k.label}{#if k.label === 'Session'}<span class="text-fg-faint"><svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg></span>{/if}
+						{k.label}{#if infoFor[k.label]}<span class="text-fg-faint"><svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg></span>{/if}
 					</div>
 					<!-- Long counts (Packets runs to 8+ digits) shrink with the tile instead of clipping. -->
 					<div
@@ -81,14 +86,14 @@
 					>
 						{fmtNum(k.value)}
 					</div>
+					{#if k.sub}<div class="text-fg-dim tnum mt-0.5 font-mono text-[0.68rem] whitespace-pre-line">{k.sub}</div>{/if}
 				</div>
 			{/snippet}
-			{#if k.label === 'Session'}
+			{#if infoFor[k.label]}
 				<button
 					type="button"
-					onclick={() => (sessionTip = !sessionTip)}
-					aria-expanded={sessionTip}
-					aria-controls="session-tip"
+					onclick={() => (info = infoFor[k.label])}
+					aria-label="What {k.label} counts"
 					class="border-line/60 bg-panel @container relative overflow-hidden rounded-2xl border px-4 py-4 text-left"
 				>
 					{@render body()}
@@ -100,10 +105,15 @@
 			{/if}
 		{/each}
 	</div>
-	{#if sessionTip}
-		<p id="session-tip" class="text-fg-dim border-line/60 bg-panel mt-3 rounded-2xl border px-4 py-3 text-xs leading-relaxed">
-			<span class="text-fg font-600">Session:</span> Every packet report this browser has received from the live feed since you opened the page. Each observer that hears a packet sends its own report, so one packet can count many times. Resets when you reload.
-		</p>
+	{#if info}
+		<div use:portal>
+			<StatInfoModal
+				which={info}
+				count={info === 'air' ? air.count : live.total}
+				bytes={info === 'air' ? air.bps : live.bytesTotal}
+				onclose={() => (info = null)}
+			/>
+		</div>
 	{/if}
 
 	<!-- Customizable dashboard -->

@@ -54,8 +54,8 @@
 		<div class="text-fg-faint px-5 py-10 text-center text-sm">Still measuring after a restart. Check back in a minute.</div>
 	{:else}
 		<!-- Side by side, so it fits a fixed-height Harbour widget as well as a card. -->
-		<div class="flex items-center gap-4 px-5 {theme.isApple ? 'py-1' : 'py-4'}">
-			<button onclick={() => (open = true)} class="w-[42%] max-w-[200px] shrink-0" aria-label="Mesh health details">
+		<div class="@container flex items-center gap-4 px-5 {theme.isApple ? 'py-1' : 'py-4'}">
+			<button onclick={() => (open = true)} class="w-[40%] max-w-[170px] shrink-0" aria-label="Mesh health details">
 				<HealthGauge score={data.score} />
 			</button>
 			<div class="min-w-0 flex-1 space-y-1.5 text-sm leading-snug">
@@ -66,7 +66,7 @@
 					</div>
 				{/if}
 				{#if data.utilKnown}
-					<p class="text-fg-dim">The mesh was on the air <span class="tnum text-fg">{data.utilPct.toFixed(1)}%</span> of the last hour.</p>
+					<p class="text-fg-dim @min-[28rem]:whitespace-nowrap">The mesh was on the air <span class="tnum text-fg">{data.utilPct.toFixed(1)}%</span> of the last hour.</p>
 				{/if}
 				<p class="text-fg-dim">{devicesLine}</p>
 				<button onclick={() => (open = true)} class="text-signal hover:underline text-xs font-600">

@@ -112,3 +112,43 @@ func TestMeshHealthNameSwitch(t *testing.T) {
 		t.Fatalf("admin log: %+v", entries)
 	}
 }
+
+// Only an admin can mark a device fixed; it re-scores at once and is logged.
+func TestMeshHealthFixedSwitch(t *testing.T) {
+	st, _, node, member, admin, cleanup := seedClaimedNode(t)
+	defer cleanup()
+	body := map[string]any{"pubkey": node, "on": true, "name": "MyRepeater"}
+	if resp, _ := member.do("POST", "/api/admin/mesh-health/fixed", body, true); resp.StatusCode != 403 {
+		t.Fatalf("member: %d, want 403", resp.StatusCode)
+	}
+	if resp, _ := admin.do("POST", "/api/admin/mesh-health/fixed", map[string]any{"pubkey": "ABCD", "on": true}, true); resp.StatusCode != 400 {
+		t.Fatalf("short key: %d, want 400", resp.StatusCode)
+	}
+	if resp, b := admin.do("POST", "/api/admin/mesh-health/fixed", body, true); resp.StatusCode != 200 {
+		t.Fatalf("admin fixed: %d %v", resp.StatusCode, b)
+	}
+	if _, ok := st.HealthFixed(time.Now())[node]; !ok {
+		t.Fatal("not stored")
+	}
+	resp, b := admin.do("GET", "/api/admin/mesh-health", nil, false)
+	fixed, _ := b["fixed"].([]any)
+	if resp.StatusCode != 200 || len(fixed) != 1 || fixed[0].(map[string]any)["publicKey"] != node {
+		t.Fatalf("admin view: %d %v", resp.StatusCode, b["fixed"])
+	}
+	if resp, _ := admin.do("POST", "/api/admin/mesh-health/fixed", map[string]any{"pubkey": node, "on": false, "name": "MyRepeater"}, true); resp.StatusCode != 200 || len(st.HealthFixed(time.Now())) != 0 {
+		t.Fatalf("undo: %d", resp.StatusCode)
+	}
+	entries, _, err := st.AdminLog("", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, e := range entries {
+		if e.Summary == "Marked MyRepeater fixed on the mesh health meter" || e.Summary == "Undid the fixed mark on MyRepeater on the mesh health meter" {
+			found++
+		}
+	}
+	if found != 2 {
+		t.Fatalf("admin log: %+v", entries)
+	}
+}

@@ -345,7 +345,14 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	meshHealth := analytics.NewHealthMonitor()
 	apiServer.SetHealthMonitor(meshHealth)
 	apiServer.SetRetentionDays(cfg.ObservationRetentionDays)
-	go runMeshHealth(ctx, st, engine, repeats, meshHealth, log)
+	healthKick := make(chan struct{}, 1)
+	apiServer.SetHealthKick(func() {
+		select {
+		case healthKick <- struct{}{}:
+		default: // one already pending
+		}
+	})
+	go runMeshHealth(ctx, st, engine, repeats, meshHealth, healthKick, log)
 	go loadSOSAlert(ctx, st, log)
 	go runSOSRetirement(ctx, st, log)
 	go apiServer.WatchSuggestions(ctx)
@@ -1047,9 +1054,10 @@ func runRepeatTracker(ctx context.Context, st *store.Store, t *analytics.RepeatT
 
 // runMeshHealth re-scores the mesh health meter every minute from memory (the
 // repeat tracker and the analytics snapshot). Channel use needs one short scan
-// of the last hour, so it is refreshed every 5 minutes only.
+// of the last hour, so it is refreshed every 5 minutes only. A send on kick
+// (an admin marked a device fixed) re-scores at once.
 func runMeshHealth(ctx context.Context, st *store.Store, engine *analytics.Engine, repeats *analytics.RepeatTracker,
-	m *analytics.HealthMonitor, log *slog.Logger) {
+	m *analytics.HealthMonitor, kick <-chan struct{}, log *slog.Logger) {
 	util, utilAt := -1.0, time.Time{}
 	lastBand := ""
 	eval := func() {
@@ -1073,7 +1081,7 @@ func runMeshHealth(ctx context.Context, st *store.Store, engine *analytics.Engin
 			details = nil
 		}
 		h := analytics.EvaluateHealth(analytics.HealthInputs{Now: now, Repeats: list, RepeatsReady: ready,
-			Details: details, Nodes: nodes, UtilPct: util, Radio: analytics.DefaultRadio()})
+			Details: details, Nodes: nodes, UtilPct: util, Radio: analytics.DefaultRadio(), Fixed: st.HealthFixed(now)})
 		m.Set(h)
 		if h.Ready && h.Band != lastBand {
 			log.Info("mesh health", "band", h.Band, "score", h.Score, "red", h.Red, "amber", h.Amber,
@@ -1095,6 +1103,8 @@ func runMeshHealth(ctx context.Context, st *store.Store, engine *analytics.Engin
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			eval()
+		case <-kick:
 			eval()
 		}
 	}

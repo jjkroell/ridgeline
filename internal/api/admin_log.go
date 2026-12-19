@@ -176,6 +176,16 @@ func describeAdmin(r *http.Request, b map[string]any, target string) string {
 				"Stopped naming "+who+" on the public mesh health meter")
 		}
 		return "Changed mesh health naming for " + who
+	case "POST /api/admin/mesh-health/fixed":
+		who := bStr(b, "name")
+		if who == "" {
+			who = "node " + clip(bStr(b, "pubkey"), 12)
+		}
+		if on, ok := bFlag(b, "on"); ok {
+			return onOff(on, "Marked "+who+" fixed on the mesh health meter",
+				"Undid the fixed mark on "+who+" on the mesh health meter")
+		}
+		return "Changed the mesh health fixed mark on " + who
 	case "POST /api/admin/notices":
 		who := bStr(b, "name")
 		if who == "" {

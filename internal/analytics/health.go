@@ -50,6 +50,8 @@ const (
 	advertsRedHour   = 10
 	// A loop counts as current if heard in the last hour.
 	loopCurrent = time.Hour
+	// advertWindow: the span Details' advert activity covers.
+	advertWindow = 6 * time.Hour
 	// advertBytes: a typical advert with a name and position, for the channel
 	// time an extra advert costs.
 	advertBytes = 110
@@ -131,6 +133,9 @@ type HealthInputs struct {
 	// UtilPct: median observer channel use over the last hour (-1 = unknown).
 	UtilPct float64
 	Radio   RadioParams
+	// Fixed: devices an admin marked fixed, and when. Trouble heard up to then
+	// no longer counts; anything after it lists the device again.
+	Fixed map[string]time.Time
 }
 
 // EvaluateHealth scores the mesh and lists the devices hurting it. Pure.
@@ -160,6 +165,9 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 	for _, r := range in.Repeats {
 		if r.NodeKey == "" || r.Kind != "rapid" {
 			continue
+		}
+		if at, ok := in.Fixed[strings.ToUpper(r.NodeKey)]; ok && !r.LastSeen.After(at) {
+			continue // marked fixed, and not heard looping since
 		}
 		current := in.Now.Sub(r.LastSeen) <= loopCurrent && r.PerHour > 0
 		d := dev(r.NodeKey)
@@ -212,6 +220,13 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 		}
 		if band == "" {
 			continue
+		}
+		// Marked fixed: the 6 h window still holds the adverts from before, so
+		// only a full hour after the fix that is itself too busy lists it again.
+		if at, ok := in.Fixed[strings.ToUpper(pk)]; ok && in.Now.Sub(at) < advertWindow {
+			if in.Now.Sub(at) < time.Hour || lastHour < advertsAmberHour {
+				continue
+			}
 		}
 		d := dev(pk)
 		if d.hasCause("loop") {

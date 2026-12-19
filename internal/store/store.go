@@ -309,6 +309,13 @@ CREATE TABLE IF NOT EXISTS mesh_health_named (
 	named_at TEXT NOT NULL,
 	user_id  INTEGER NOT NULL DEFAULT 0
 );
+-- Devices an admin marked fixed on the mesh health meter (mesh_health.go):
+-- trouble heard up to fixed_at no longer counts against the mesh.
+CREATE TABLE IF NOT EXISTS mesh_health_fixed (
+	pubkey   TEXT PRIMARY KEY,
+	fixed_at TEXT NOT NULL,
+	user_id  INTEGER NOT NULL DEFAULT 0
+);
 -- A signed-in user who hid a node's map notice on their own maps. Cleared for
 -- the node when an admin takes the notice off, so a later notice shows again.
 CREATE TABLE IF NOT EXISTS node_notice_hides (
@@ -495,6 +502,8 @@ type Store struct {
 	// Mesh health devices an admin confirmed may be named (mesh_health.go).
 	healthNamedMu sync.RWMutex
 	healthNamed   map[string]string // pubkey → named_at
+	healthFixedMu sync.RWMutex
+	healthFixed   map[string]time.Time // pubkey → when an admin marked it fixed
 
 	// season is the admin's seasonal-theme switch (site_settings "season"):
 	// "" = none chosen, follow each theme's dates; "none" = all off; else a theme id.
@@ -764,6 +773,10 @@ func Open(path string) (*Store, error) {
 	if err := s.loadHealthNamed(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: load mesh health names: %w", err)
+	}
+	if err := s.loadHealthFixed(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: load mesh health fixes: %w", err)
 	}
 	if err := s.loadSeason(); err != nil {
 		db.Close()

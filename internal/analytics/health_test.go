@@ -135,3 +135,54 @@ func TestHealthNotReadyBeforeBackfill(t *testing.T) {
 		t.Fatal("ready before the repeat tracker loaded")
 	}
 }
+
+func TestHealthFixedClearsUntilTroubleReturns(t *testing.T) {
+	now := time.Now()
+	key := strings.Repeat("AA", 32)
+	loop := Repeat{Kind: "rapid", PerHour: 0, MaxPerHour: 129, LastSeen: now.Add(-3 * time.Hour),
+		NodeKey: key, NodeName: "Loop RPT"}
+	// Its loop copies are also adverts in the 6 h snapshot.
+	details := map[string]*NodeDetail{key: {Activity: []int{0, 0, 129, 40, 0, 0}}}
+	in := HealthInputs{Now: now, RepeatsReady: true, Nodes: healthNodes(), UtilPct: 3,
+		Repeats: []Repeat{loop}, Details: details, Radio: DefaultRadio()}
+	if h := EvaluateHealth(in); h.Amber != 1 {
+		t.Fatalf("before the fix: amber=%d devices=%+v", h.Amber, h.Devices)
+	}
+
+	in.Fixed = map[string]time.Time{key: now.Add(-10 * time.Minute)}
+	if h := EvaluateHealth(in); len(h.Devices) != 0 || h.Score != 100 {
+		t.Fatalf("marked fixed: score=%d devices=%+v", h.Score, h.Devices)
+	}
+
+	// Looping again after the fix lists it again, as red.
+	in.Repeats[0].LastSeen, in.Repeats[0].PerHour = now.Add(-time.Minute), 50
+	if h := EvaluateHealth(in); h.Red != 1 {
+		t.Fatalf("looping after the fix: red=%d devices=%+v", h.Red, h.Devices)
+	}
+}
+
+func TestHealthFixedAdvertFlood(t *testing.T) {
+	now := time.Now()
+	key := strings.Repeat("BB", 32)
+	in := HealthInputs{Now: now, RepeatsReady: true, Nodes: healthNodes(), UtilPct: 3, Radio: DefaultRadio(),
+		Details: map[string]*NodeDetail{key: {Activity: []int{12, 12, 12, 0, 0, 0}}},
+		Fixed:   map[string]time.Time{key: now.Add(-2 * time.Hour)}}
+	if h := EvaluateHealth(in); len(h.Devices) != 0 {
+		t.Fatalf("quiet since the fix, old adverts still in the window: %+v", h.Devices)
+	}
+	// A full hour after the fix that is itself too busy: listed again.
+	in.Details[key].Activity = []int{12, 12, 12, 0, 0, 7}
+	if h := EvaluateHealth(in); len(h.Devices) != 1 {
+		t.Fatalf("busy again an hour after the fix: %+v", h.Devices)
+	}
+	// Within the first hour the last-hour count still holds pre-fix adverts.
+	in.Fixed[key] = now.Add(-20 * time.Minute)
+	if h := EvaluateHealth(in); len(h.Devices) != 0 {
+		t.Fatalf("first hour after the fix: %+v", h.Devices)
+	}
+	// Once the window has passed, the fix no longer shields anything.
+	in.Fixed[key] = now.Add(-7 * time.Hour)
+	if h := EvaluateHealth(in); len(h.Devices) != 1 {
+		t.Fatalf("window passed: %+v", h.Devices)
+	}
+}

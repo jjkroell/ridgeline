@@ -1685,6 +1685,13 @@ export interface HealthFactor {
   points: number;
   detail: string;
 }
+/** A device an admin marked fixed (admin mesh health view). */
+export interface HealthFixed {
+  publicKey: string;
+  name: string;
+  role: string;
+  fixedAt: string;
+}
 /** GET /api/mesh-health. */
 export interface MeshHealth {
   generatedAt: string;
@@ -1702,8 +1709,11 @@ export interface MeshHealth {
 }
 export const meshHealth = {
   get: () => get<MeshHealth>("/api/mesh-health"),
-  /** Admin: every device, named. */
-  admin: () => get<MeshHealth>("/api/admin/mesh-health"),
+  /** Admin: every device, named, plus the devices marked fixed in the last day. */
+  admin: () => get<MeshHealth & { fixed: HealthFixed[] }>("/api/admin/mesh-health"),
+  /** Admin: the owner fixed it, so its trouble so far stops counting (on), or undo. */
+  setFixed: (csrf: string, body: { pubkey: string; on: boolean; name?: string }) =>
+    mutate<unknown>("/api/admin/mesh-health/fixed", "POST", csrf, body),
   /** Admin: let a device be named on the public meter, or stop. `name` only words the admin log. */
   setNamed: (csrf: string, body: { pubkey: string; on: boolean; name?: string }) =>
     mutate<unknown>("/api/admin/mesh-health/name", "POST", csrf, body),

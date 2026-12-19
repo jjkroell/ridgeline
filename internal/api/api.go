@@ -63,6 +63,7 @@ type Server struct {
 	repeats *analytics.RepeatTracker
 	// health is the mesh health meter (mesh_health.go).
 	meshHealthMon *analytics.HealthMonitor
+	healthKick    func() // re-evaluate mesh health now (SetHealthKick)
 	// retentionDays is how many days of observations are kept (0 = forever),
 	// reported by /api/stats so the Overview can say how much history it holds.
 	retentionDays int
@@ -346,6 +347,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/notices", s.requireAdminUser(s.adminSetNotice))
 	mux.HandleFunc("GET /api/admin/mesh-health", s.requireAdminUser(s.adminMeshHealth))
 	mux.HandleFunc("POST /api/admin/mesh-health/name", s.requireAdminUser(s.adminSetHealthNamed))
+	mux.HandleFunc("POST /api/admin/mesh-health/fixed", s.requireAdminUser(s.adminSetHealthFixed))
 	mux.HandleFunc("GET /api/admin/blocklist", s.requireAdminUser(s.adminBlocklist))
 	mux.HandleFunc("POST /api/admin/block", s.requireAdminUser(s.adminBlock))
 	mux.HandleFunc("DELETE /api/admin/block", s.requireAdminUser(s.adminUnblock))

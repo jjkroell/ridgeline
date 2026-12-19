@@ -3,7 +3,7 @@
 	// let each be named on the public meter. Until switched on, the public sees
 	// only "A repeater" and the cause. Shared by /admin and /m/admin.
 	import { auth } from '$lib/auth.svelte';
-	import { meshHealth, type MeshHealth, type HealthDevice } from '$lib/api';
+	import { meshHealth, type MeshHealth, type HealthDevice, type HealthFixed } from '$lib/api';
 	import { confirmer } from '$lib/confirm.svelte';
 	import { ago, roleLabel, roleColor } from '$lib/format';
 	import { bandColor } from '$lib/mesh-health';
@@ -35,7 +35,7 @@
 	const head = $derived(compact ? 'px-4 py-3' : 'px-5 py-3.5');
 	const pad = $derived(compact ? 'px-4' : 'px-5');
 
-	let data = $state<MeshHealth | null>(null);
+	let data = $state<(MeshHealth & { fixed?: HealthFixed[] }) | null>(null);
 	let loading = $state(false);
 	let error = $state('');
 
@@ -57,6 +57,32 @@
 	});
 
 	const unnamed = $derived(data?.devices.filter((d) => !d.named).length ?? 0);
+
+	let fixing = $state('');
+	// The owner fixed it: what it did so far stops counting against the mesh.
+	async function setFixed(pubkey: string, name: string, on: boolean) {
+		if (on) {
+			const ok = await confirmer.ask({
+				title: `Mark ${name} fixed?`,
+				message: `It comes off the meter now and the score is worked out again without it. If it starts causing trouble again, it is listed again.`,
+				confirmLabel: 'Mark fixed',
+				cancelLabel: 'Cancel'
+			});
+			if (!ok) return;
+		}
+		fixing = pubkey;
+		error = '';
+		try {
+			await meshHealth.setFixed(auth.csrf, { pubkey, on, name });
+			// The server re-scores at once; give it a moment before reloading.
+			await new Promise((r) => setTimeout(r, 400));
+			await load();
+		} catch (e) {
+			error = `fixed: ${(e as Error).message ?? e}`;
+		} finally {
+			fixing = '';
+		}
+	}
 
 	let switching = $state('');
 	async function setNamed(d: HealthDevice, on: boolean) {
@@ -129,7 +155,15 @@
 							{d.perHour} extra transmissions in the last hour · {d.channelPct.toFixed(2)}% of the airtime where it was heard
 						</div>
 					{/if}
-					<div class="mt-1.5 flex justify-end pl-5">
+					<div class="mt-1.5 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 pl-5">
+						<button
+							type="button"
+							disabled={fixing === d.publicKey}
+							onclick={() => setFixed(d.publicKey!, d.name || d.publicKey!.slice(0, 8), true)}
+							title="The owner fixed it: take it off the meter now"
+							class="border-line text-fg-dim hover:border-signal hover:text-signal rounded-[var(--radius)] border px-2.5 py-1 text-xs transition-colors disabled:opacity-50"
+							>{fixing === d.publicKey ? 'Marking…' : 'Fixed'}</button
+						>
 						<label class="flex cursor-pointer items-center justify-end gap-2 text-xs {d.named ? 'text-fg' : 'text-fg-dim'}">
 							<span class="text-right">Named on the public meter</span>
 							<button
@@ -151,6 +185,24 @@
 				<div class="text-fg-faint py-6 text-center text-sm {pad}">No devices are causing problems right now.</div>
 			{/if}
 		</div>
+		{#if data?.fixed?.length}
+			<div class="border-line/60 border-t py-3 {pad}">
+				<div class="label mb-1.5">Marked fixed</div>
+				{#each data.fixed as f (f.publicKey)}
+					<div class="flex items-center gap-3 py-1 text-xs">
+						<a href="/nodes/{f.publicKey}" class="text-fg-dim hover:text-signal truncate">{f.name || f.publicKey.slice(0, 8)}</a>
+						<span class="text-fg-faint tnum">{ago(f.fixedAt)} ago</span>
+						<button
+							type="button"
+							disabled={fixing === f.publicKey}
+							onclick={() => setFixed(f.publicKey, f.name, false)}
+							class="text-signal ml-auto hover:underline disabled:opacity-50">Undo</button
+						>
+					</div>
+				{/each}
+				<p class="text-fg-faint mt-1 text-[0.68rem]">Trouble heard before the mark no longer counts. A mark lapses after a day, when nothing from before it is left.</p>
+			</div>
+		{/if}
 		{#if data?.ready}
 			<div class="border-line/60 text-fg-faint border-t py-2.5 text-[0.68rem] {pad}">
 				{#each data.factors as f, i (f.label)}{i ? ' · ' : ''}{f.label} −{f.points}{/each}

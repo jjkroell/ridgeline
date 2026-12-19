@@ -93,6 +93,7 @@
 		if (p.startsWith('/m/topology')) return 'Topology';
 		if (p.startsWith('/m/channels')) return 'Channels';
 		if (p.startsWith('/m/sos')) return sos.enabled ? '#sos' : 'Emergency';
+		if (p.startsWith('/m/identity/keys')) return 'Key Table';
 		if (p.startsWith('/m/identity')) return 'Node Identity';
 		if (p.startsWith('/m/observers')) return p === '/m/observers' ? 'Observers' : 'Observer';
 		if (p.startsWith('/m/admin')) return 'Admin';

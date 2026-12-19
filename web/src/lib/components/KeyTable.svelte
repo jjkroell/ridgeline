@@ -38,11 +38,18 @@
 		return m;
 	});
 
+	// A hop is the START of a key, so keys match by prefix only; names anywhere.
+	const matches = (n: Node, q: string) => n.publicKey.startsWith(q) || (n.name ?? '').toUpperCase().includes(q);
+	// Companions the search would find but the Repeaters & rooms view hides.
+	const hiddenMatches = $derived.by(() => {
+		const q = query.trim().toUpperCase();
+		return q && pathOnly ? nodes.filter((n) => !isPathNode(n) && matches(n, q)).length : 0;
+	});
+
 	const rows = $derived.by(() => {
 		const q = query.trim().toUpperCase();
 		let list = pool;
-		// A hop is the START of a key, so keys match by prefix only; names anywhere.
-		if (q) list = list.filter((n) => n.publicKey.startsWith(q) || (n.name ?? '').toUpperCase().includes(q));
+		if (q) list = list.filter((n) => matches(n, q));
 		// Key matches come first, then name matches.
 		const tier = (n: Node) => (!q || n.publicKey.startsWith(q) ? 0 : 1);
 		const by = {
@@ -164,6 +171,12 @@
 			Only nodes heard advertising in about the last week are listed, and companions never appear in paths.
 		{/if}
 	</p>
+	{#if hiddenMatches}
+		<p class="text-fg-dim mt-1 font-mono text-[0.68rem]">
+			{hiddenMatches} companion{hiddenMatches === 1 ? '' : 's'} also match{hiddenMatches === 1 ? 'es' : ''} — companions don't relay, so they can't be a path hop.
+			<button class="text-signal hover:underline" onclick={() => (pathOnly = false)}>Show all nodes</button>
+		</p>
+	{/if}
 
 	{#if !loading && !failed}
 		{#if compact}

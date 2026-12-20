@@ -27,7 +27,9 @@ func (s *Server) meshHealthOf() (analytics.MeshHealth, bool) {
 	}
 	h, ok := s.meshHealthMon.Get()
 	for i := range h.Devices {
-		h.Devices[i].Named = s.store.HealthNamed(h.Devices[i].PublicKey)
+		if h.Devices[i].PublicKey != "" {
+			h.Devices[i].Named = s.store.HealthNamed(h.Devices[i].PublicKey)
+		}
 	}
 	return h, ok
 }
@@ -46,6 +48,8 @@ func (s *Server) meshHealth(w http.ResponseWriter, _ *http.Request) {
 		if !d.Named || s.store.IsNodeBlocked(d.PublicKey) {
 			d.PublicKey, d.Name, d.Named = "", "", false
 		}
+		// A flood-request sender is only a key byte: a guess, never named.
+		d.SourceHash, d.Candidates = "", nil
 		d.Claimed = false
 	}
 	writeJSON(w, h)
@@ -59,8 +63,14 @@ func (s *Server) adminMeshHealth(w http.ResponseWriter, _ *http.Request, _ store
 		h = analytics.MeshHealth{Factors: []analytics.HealthFactor{}, Devices: []analytics.HealthDevice{}}
 	}
 	for i := range h.Devices {
-		if _, owned, err := s.store.NodeOwner(h.Devices[i].PublicKey); err == nil {
-			h.Devices[i].Claimed = owned
+		d := &h.Devices[i]
+		if d.PublicKey != "" {
+			if _, owned, err := s.store.NodeOwner(d.PublicKey); err == nil {
+				d.Claimed = owned
+			}
+		}
+		if d.SourceHash != "" {
+			d.Candidates = s.keyMatches(d.SourceHash)
 		}
 	}
 	type fixed struct {
@@ -73,7 +83,11 @@ func (s *Server) adminMeshHealth(w http.ResponseWriter, _ *http.Request, _ store
 		Fixed []fixed `json:"fixed"`
 	}{MeshHealth: h, Fixed: []fixed{}}
 	for pk, at := range s.store.HealthFixed(time.Now()) {
-		out.Fixed = append(out.Fixed, fixed{PublicKey: pk, Name: s.store.NodeName(pk), FixedAt: at})
+		name := ""
+		if len(pk) == 64 {
+			name = s.store.NodeName(pk)
+		}
+		out.Fixed = append(out.Fixed, fixed{PublicKey: pk, Name: name, FixedAt: at})
 	}
 	sort.Slice(out.Fixed, func(i, j int) bool { return out.Fixed[i].FixedAt.After(out.Fixed[j].FixedAt) })
 	writeJSON(w, out)
@@ -82,13 +96,15 @@ func (s *Server) adminMeshHealth(w http.ResponseWriter, _ *http.Request, _ store
 // adminSetHealthFixed is POST /api/admin/mesh-health/fixed {pubkey, on}: the
 // owner has fixed the device, so what it did before now no longer counts
 // against the mesh. It is listed again if the trouble comes back. on=false
-// undoes the mark.
+// undoes the mark. pubkey is a full key, or for a flood-request sender its
+// one key byte (two hex digits).
 func (s *Server) adminSetHealthFixed(w http.ResponseWriter, r *http.Request, actor store.User) {
 	var req struct {
 		PubKey string `json:"pubkey"`
 		On     *bool  `json:"on"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.On == nil || !isHexKey(req.PubKey) || len(req.PubKey) != 64 {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.On == nil || !isHexKey(req.PubKey) ||
+		(len(req.PubKey) != 64 && len(req.PubKey) != 2) {
 		writeErr(w, http.StatusBadRequest, "bad request body")
 		return
 	}

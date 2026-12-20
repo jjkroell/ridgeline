@@ -19,6 +19,9 @@ import (
 //   - Advertising far too often. Over that week no node sent more than 8 flood
 //     adverts a day or 3 in an hour; MeshCore's own minimum flood interval is
 //     3 h. The bar is set at several times the busiest normal node.
+//   - Flood requests far too often (added 2026-12-19, see flood_requests.go):
+//     a sender polling nodes by flood, each request relayed mesh-wide. Only a
+//     key byte names the sender, so it is listed by that byte.
 //
 // Looked at and left out, because they are not one device's fault:
 //   - A repeater showing up twice in one packet's path (a flood that came back
@@ -59,8 +62,8 @@ const (
 
 // HealthCause is one reason a device is listed.
 type HealthCause struct {
-	// Code: "loop" (re-sending the same packet) or "adverts" (advertising far
-	// too often).
+	// Code: "loop" (re-sending the same packet), "adverts" (advertising far
+	// too often) or "requests" (flood requests far too often).
 	Code string `json:"code"`
 	// Text is a short plain-words explanation, safe to show anyone.
 	Text string `json:"text"`
@@ -88,6 +91,11 @@ type HealthDevice struct {
 	Named bool `json:"named"`
 	// Claimed: it has a verified owner (admin view only).
 	Claimed bool `json:"claimed,omitempty"`
+	// SourceHash: for a flood-request sender, the one key byte that is all a
+	// request says about who sent it (PublicKey is then empty). Candidates
+	// (admin view only) are the known nodes with that byte.
+	SourceHash string     `json:"sourceHash,omitempty"`
+	Candidates []KeyMatch `json:"candidates,omitempty"`
 }
 
 // HealthFactor is one line of "why this score".
@@ -134,8 +142,11 @@ type HealthInputs struct {
 	UtilPct float64
 	Radio   RadioParams
 	// Fixed: devices an admin marked fixed, and when. Trouble heard up to then
-	// no longer counts; anything after it lists the device again.
+	// no longer counts; anything after it lists the device again. A
+	// flood-request sender is keyed by its byte (two hex digits).
 	Fixed map[string]time.Time
+	// FloodRequests: senders over a flood-request rule (RepeatTracker).
+	FloodRequests []FloodRequester
 }
 
 // EvaluateHealth scores the mesh and lists the devices hurting it. Pure.
@@ -248,6 +259,36 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 			"Usually the advert interval is set too short, or an app or script is sending them."})
 	}
 
+	// Flood requests far too often. Keyed apart from nodes: a byte, not a key.
+	for _, f := range in.FloodRequests {
+		band := f.Band
+		if at, ok := in.Fixed[strings.ToUpper(f.SourceHash)]; ok {
+			band = f.BandSince(in.Now, at)
+		}
+		if band == "" {
+			continue
+		}
+		d := &HealthDevice{SourceHash: strings.ToUpper(f.SourceHash), Band: band, LastSeen: f.LastSeen}
+		devs["req:"+d.SourceHash] = d
+		if band == "red" {
+			d.PerHour = f.PerHour
+			bytes := f.Bytes
+			if bytes <= 0 {
+				bytes = 40
+			}
+			d.ChannelPct = float64(f.CopiesLastHour) * Airtime(bytes, in.Radio) / 3.6e6 * 100
+		}
+		var text string
+		if band == "red" {
+			text = "Sending far more flood requests than normal: " + itoa(f.PerHour) + " in the last hour, " + itoa(f.Requests) + " in the last day"
+		} else {
+			text = "Sent far more flood requests than normal in the last day, up to " + itoa(f.MaxPerHour) + " in one hour (" + itoa(f.Requests) + " in all)"
+		}
+		text += ", where most devices send a few. Every repeater relays each one, so one request becomes dozens of transmissions across the mesh. " +
+			"Usually an app or script asking repeaters for their status or telemetry on a timer."
+		addCause(d, HealthCause{Code: "requests", Text: text})
+	}
+
 	for _, d := range devs {
 		if d.Band == "" {
 			continue
@@ -268,7 +309,10 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 		if a.PerHour != b.PerHour {
 			return a.PerHour > b.PerHour
 		}
-		return a.PublicKey < b.PublicKey
+		if a.PublicKey != b.PublicKey {
+			return a.PublicKey < b.PublicKey
+		}
+		return a.SourceHash < b.SourceHash
 	})
 
 	// The score.

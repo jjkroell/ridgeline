@@ -49,8 +49,10 @@ type RepeatTracker struct {
 	obsIDs   []string
 	obsNames []string
 
-	// last is the most recent evaluation, served to the API.
+	// last is the most recent evaluation, served to the API; floodReq the
+	// senders making too many flood requests (see flood_requests.go).
 	last      []Repeat
+	floodReq  []FloodRequester
 	evaluated time.Time
 	ready     bool
 	// flagged remembers the kind each listed packet was flagged as. A flag
@@ -298,6 +300,8 @@ func (t *RepeatTracker) Evaluate(now time.Time) {
 
 	t.mu.Lock()
 	var out, fresh []Repeat
+	senders := map[string]*floodAcc{}
+	hourAgo := now.Add(-time.Hour).UnixMilli()
 	for hash, h := range t.hashes {
 		// Prune.
 		k := sort.Search(len(h.s), func(i int) bool { return h.s[i].at >= keepFrom })
@@ -309,6 +313,15 @@ func (t *RepeatTracker) Evaluate(now time.Time) {
 		}
 		if k > 0 {
 			h.s = append(h.s[:0:0], h.s[k:]...)
+		}
+		if isFloodRequest(h.meta) {
+			a := senders[h.meta.src]
+			if a == nil {
+				a = &floodAcc{f: FloodRequester{SourceHash: h.meta.src}, dests: map[string]int{},
+					obs: map[uint32]bool{}, copies: map[uint32]int{}}
+				senders[h.meta.src] = a
+			}
+			a.add(h, hourAgo)
 		}
 		if !t.cand[hash] {
 			continue
@@ -345,7 +358,26 @@ func (t *RepeatTracker) Evaluate(now time.Time) {
 		}
 		return a.Hash < b.Hash
 	})
-	t.last, t.evaluated, t.ready = out, now, true
+	var flood []FloodRequester
+	for _, a := range senders {
+		if f := a.finish(now); f.Band != "" {
+			flood = append(flood, f)
+		}
+	}
+	sort.Slice(flood, func(i, j int) bool {
+		a, b := flood[i], flood[j]
+		if (a.Band == "red") != (b.Band == "red") {
+			return a.Band == "red"
+		}
+		if a.PerHour != b.PerHour {
+			return a.PerHour > b.PerHour
+		}
+		if a.Requests != b.Requests {
+			return a.Requests > b.Requests
+		}
+		return a.SourceHash < b.SourceHash
+	})
+	t.last, t.floodReq, t.evaluated, t.ready = out, flood, now, true
 	onFlag := t.OnFlag
 	t.mu.Unlock()
 

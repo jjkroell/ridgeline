@@ -13,6 +13,7 @@ export function bandColor(band: string): string {
 export function deviceLabel(d: HealthDevice): string {
 	if (d.name) return d.name;
 	if (d.publicKey) return d.publicKey.slice(0, 8);
+	if (d.sourceHash) return `Sender ${d.sourceHash}`;
 	const role = d.role ? roleLabel(d.role).toLowerCase() : 'device';
 	return `A ${role}`;
 }

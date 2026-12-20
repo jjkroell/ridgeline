@@ -1,11 +1,17 @@
 <script lang="ts">
-	// Repeating packets: the same bytes transmitted again and again. Repeaters
+	// Problem traffic (was "Repeating packets"). Two checks:
+	// 1. Flood requests: one sender (known by a key byte) asking nodes for
+	//    status/telemetry/logins by flood, far too often — each request is new,
+	//    so check 2 never sees it, but every repeater relays it (EE, Dec 2026:
+	//    ~40 an hour for weeks, ~95,000 receptions a day).
+	// 2. The same bytes transmitted again and again. Repeaters
 	// and every hash-based tool drop the copies as duplicates, so a node stuck in
 	// a loop (NO Badges, Dec 2026: a boot advert every ~35 s for hours) looks
 	// healthy everywhere else. Found in memory on the server from its own receive
 	// times — observer clocks play no part. Shared by /admin and /m/admin.
 	import { auth } from '$lib/auth.svelte';
-	import { repeats, notices as noticesApi, type Repeat, type KeyMatch } from '$lib/api';
+	import { repeats, notices as noticesApi, type Repeat, type KeyMatch, type FloodRequester } from '$lib/api';
+	import KeyMatchList from './KeyMatchList.svelte';
 	import { nodeNotices, confirmMarkerChange } from '$lib/node-notices.svelte';
 	import { ago, roleLabel, roleColor } from '$lib/format';
 
@@ -37,6 +43,10 @@
 	const pad = $derived(compact ? 'px-4' : 'px-5');
 
 	let list = $state<Repeat[]>([]);
+	let flood = $state<FloodRequester[]>([]);
+	const floodShown = $derived(flood.filter((f) => !f.fixedAt));
+	const floodFixed = $derived(flood.length - floodShown.length);
+	const floodNow = $derived(floodShown.filter((f) => f.band === 'red').length);
 	let ready = $state(true);
 	let loading = $state(false);
 	let loaded = $state(false);
@@ -54,6 +64,7 @@
 		try {
 			const [r] = await Promise.all([repeats.list(), nodeNotices.load()]);
 			list = r.repeats;
+			flood = r.floodRequests ?? [];
 			ready = r.ready;
 			loaded = true;
 		} catch (e) {
@@ -169,14 +180,17 @@
 
 <section class={shell}>
 	<div class="border-line/70 flex items-center gap-2.5 {open ? 'border-b' : ''} {head}">
-		<button onclick={toggle} aria-expanded={open} class="hover:text-signal -m-1 flex min-w-0 flex-1 items-center gap-2.5 p-1 text-left transition-colors">
+		<button onclick={toggle} aria-expanded={open} class="hover:text-signal -m-1 flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-0.5 p-1 text-left transition-colors">
 			<span class="text-fg-faint inline-block shrink-0 text-[0.7rem] transition-transform duration-150" style="transform: rotate({open ? 90 : 0}deg)">▶</span>
-			<h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">REPEATING PACKETS</h2>
+			<h2 class="font-display text-fg font-700 tracking-wide whitespace-nowrap {compact ? 'text-xs' : 'text-sm'}">PROBLEM TRAFFIC</h2>
 			{#if loaded}
+				{#if floodNow > 0}
+					<span class="label normal-case text-coral tnum whitespace-nowrap">{floodNow} flooding now</span>
+				{/if}
 				{#if active > 0}
 					<span class="label normal-case text-coral tnum whitespace-nowrap">{active} repeating now</span>
 				{/if}
-				<span class="label normal-case text-fg-faint tnum whitespace-nowrap">{cases.length} in 24h</span>
+				<span class="label normal-case text-fg-faint tnum whitespace-nowrap">{cases.length + floodShown.length} in 24h</span>
 			{/if}
 		</button>
 		{#if open}
@@ -185,8 +199,8 @@
 	</div>
 	{#if open}
 		<p class="text-fg-dim border-line/60 border-b py-3 text-xs {pad}">
-			Packets transmitted again and again with identical bytes. Repeaters drop the copies as duplicates, so nothing else notices.
-			Timed by this server's clock, so observer clocks don't matter. Listed for 24 h after they were last heard.
+			Traffic that costs the mesh airtime it shouldn't, and that other tools miss. Each case stays listed for 24 h after it was last
+			heard. Both checks count on this server's own clock, so wrong observer clocks don't matter.
 		</p>
 		{#if error}
 			<div class="text-coral py-3 text-xs {pad}">{error}</div>
@@ -194,6 +208,69 @@
 		{#if !ready}
 			<div class="text-fg-faint py-3 text-xs {pad}">Still loading the last 24 h after a restart. Check again in a minute.</div>
 		{/if}
+		<div class="border-line/60 bg-line/15 border-b py-2 {pad}">
+			<h3 class="label">Too many flood requests</h3>
+			<p class="text-fg-faint mt-0.5 text-[0.68rem]">
+				One sender asking nodes for status, telemetry or a login by flood, many times an hour. Each request is new, so it isn't a
+				repeat, but every repeater relays it across the mesh. Listed at 48+ in a day with 12+ in one hour; red at 24+ in the last hour.
+			</p>
+		</div>
+		<div class="divide-line/60 border-line/60 divide-y border-b">
+			{#each floodShown as f (f.sourceHash)}
+				{@const peak = Math.max(1, ...f.hourly)}
+				<div class="py-3 {pad}">
+					<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+						<span class="h-2 w-2 shrink-0 rounded-full" style="background:var(--color-{f.band === 'red' ? 'coral' : 'amber'})"></span>
+						<span class="text-fg font-600">Sender <span class="font-mono">{f.sourceHash}</span></span>
+						<span class="bg-line/60 text-fg-dim rounded-full px-2 py-0.5 text-[0.62rem] font-600">Request</span>
+						<span class="label normal-case {f.band === 'red' ? 'text-coral' : 'text-amber'}">{f.band === 'red' ? 'now' : 'earlier today'}</span>
+						<span class="label normal-case text-fg-faint tnum ml-auto">{f.active ? 'heard' : 'last heard'} {ago(f.lastSeen)}</span>
+					</div>
+					<div class="text-fg-dim mt-1 pl-5 text-xs tnum">
+						{f.requests.toLocaleString()} flood requests in 24 h · {f.perHour} in the last hour, peak {f.maxPerHour}/h · heard
+						{f.heard.toLocaleString()} times by {f.observers} observer{f.observers === 1 ? '' : 's'} · up to {f.maxHops} hops
+					</div>
+					<!-- Requests per hour over the day, oldest left. -->
+					<div class="mt-1.5 flex h-6 items-end gap-px pl-5" title="Flood requests each hour, last 24 h (oldest left)">
+						{#each f.hourly as n, i (i)}
+							<div
+								class="w-1.5 rounded-t-[1px] sm:w-2"
+								style="height:{Math.max(n ? 8 : 2, (n / peak) * 100)}%;background:{n >= 24 ? 'var(--color-coral)' : n >= 12 ? 'var(--color-amber)' : 'var(--color-line)'}"
+							></div>
+						{/each}
+					</div>
+					<div class="mt-1.5 grid gap-1 pl-5 text-xs" style="grid-template-columns: auto 1fr">
+						<span class="text-fg-faint whitespace-nowrap">From <span class="font-mono">{f.sourceHash}</span>:</span>
+						<span class="text-fg-dim min-w-0"><KeyMatchList nodes={f.sourceNodes} /></span>
+						{#each f.dests.slice(0, 6) as d (d.hash)}
+							<span class="text-fg-faint whitespace-nowrap tnum">To <span class="font-mono">{d.hash}</span> ×{d.requests}:</span>
+							<span class="text-fg-dim min-w-0"><KeyMatchList nodes={d.destNodes} /></span>
+						{/each}
+						{#if f.dests.length > 6}
+							<span></span><span class="text-fg-faint">and {f.dests.length - 6} more</span>
+						{/if}
+					</div>
+					<div class="text-fg-faint mt-0.5 pl-5 text-[0.68rem]">
+						A request carries one byte of each key, so these are the known nodes it could be. Usually an app or script polling
+						repeaters on a timer; sending to a known path instead of by flood, or polling less often, fixes it.
+					</div>
+				</div>
+			{/each}
+			{#if loaded && ready && floodShown.length === 0}
+				<div class="text-fg-faint py-4 text-center text-sm {pad}">No sender over the limit in the last 24 h.</div>
+			{/if}
+			{#if floodFixed}
+				<div class="text-fg-faint py-2.5 text-xs {pad}">
+					{floodFixed} more marked fixed on Mesh Health and back to normal since. Listed again if it gets busy again.
+				</div>
+			{/if}
+		</div>
+		<div class="border-line/60 bg-line/15 border-b py-2 {pad}">
+			<h3 class="label">Same packet over and over</h3>
+			<p class="text-fg-faint mt-0.5 text-[0.68rem]">
+				Packets transmitted again and again with identical bytes. Repeaters drop the copies as duplicates, so nothing else notices.
+			</p>
+		</div>
 		<div class="divide-line/60 divide-y">
 			{#each cases as r (r.hash)}
 				{@const ack = ackOf(r)}

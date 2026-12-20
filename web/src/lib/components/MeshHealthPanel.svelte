@@ -7,6 +7,7 @@
 	import { confirmer } from '$lib/confirm.svelte';
 	import { ago, roleLabel, roleColor } from '$lib/format';
 	import { bandColor } from '$lib/mesh-health';
+	import KeyMatchList from './KeyMatchList.svelte';
 
 	let { compact = false }: { compact?: boolean } = $props();
 
@@ -58,7 +59,10 @@
 		if (auth.isAdmin && !tried) load();
 	});
 
-	const unnamed = $derived((data?.devices ?? []).filter((d) => !d.named).length);
+	// A flood-request sender is only a key byte: it can't be named, so it isn't counted.
+	const unnamed = $derived((data?.devices ?? []).filter((d) => d.publicKey && !d.named).length);
+	const devKey = (d: HealthDevice) => d.publicKey || `req:${d.sourceHash}`;
+	const fixedLabel = (f: HealthFixed) => (f.publicKey.length === 2 ? `Flood requests from ${f.publicKey}` : f.name || f.publicKey.slice(0, 8));
 
 	let fixing = $state('');
 	// The owner fixed it: what it did so far stops counting against the mesh.
@@ -139,11 +143,17 @@
 			<div class="text-fg-faint py-3 text-xs {pad}">Still measuring after a restart. Check again in a minute.</div>
 		{/if}
 		<div class="divide-line/60 divide-y">
-			{#each data?.devices ?? [] as d (d.publicKey)}
+			{#each data?.devices ?? [] as d (devKey(d))}
+				{@const key = d.publicKey || d.sourceHash || ''}
+				{@const label = d.publicKey ? d.name || d.publicKey.slice(0, 8) : `Sender ${d.sourceHash}`}
 				<div class="py-3 {pad}">
 					<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 						<span class="h-2 w-2 shrink-0 rounded-full" style="background:{bandColor(d.band)}"></span>
-						<a href="/nodes/{d.publicKey}" class="text-fg hover:text-signal font-600">{d.name || d.publicKey?.slice(0, 8)}</a>
+						{#if d.publicKey}
+							<a href="/nodes/{d.publicKey}" class="text-fg hover:text-signal font-600">{label}</a>
+						{:else}
+							<span class="text-fg font-600">Sender <span class="font-mono">{d.sourceHash}</span></span>
+						{/if}
 						{#if d.role}<span class="text-[0.62rem]" style="color:{roleColor(d.role)}">{roleLabel(d.role)}</span>{/if}
 						{#if d.claimed}<span class="label normal-case text-fg-faint">claimed</span>{/if}
 						<span class="label normal-case text-fg-faint tnum ml-auto">last {ago(d.lastSeen)} ago</span>
@@ -151,20 +161,29 @@
 					{#each d.causes as c (c.code)}
 						<div class="text-fg-dim mt-1 pl-5 text-xs">{c.text}</div>
 					{/each}
+					{#if d.sourceHash}
+						<div class="text-fg-dim mt-1 pl-5 text-xs">
+							<span class="text-fg-faint">Could be:</span> <KeyMatchList nodes={d.candidates} />
+						</div>
+						<div class="text-fg-faint mt-0.5 pl-5 text-[0.68rem]">
+							A request carries only the first byte of its sender's key, so these are the known nodes it could be. The public meter shows it as "A device".
+						</div>
+					{/if}
 					{#if d.perHour}
 						<div class="text-fg-faint mt-1 pl-5 text-xs tnum">
-							{d.perHour} extra transmissions in the last hour · {d.channelPct.toFixed(2)}% of the airtime where it was heard
+							{d.sourceHash ? `${d.perHour} flood requests` : `${d.perHour} extra transmissions`} in the last hour · {d.channelPct.toFixed(2)}% of the airtime where it was heard
 						</div>
 					{/if}
 					<div class="mt-1.5 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 pl-5">
 						<button
 							type="button"
-							disabled={fixing === d.publicKey}
-							onclick={() => setFixed(d.publicKey!, d.name || d.publicKey!.slice(0, 8), true)}
+							disabled={fixing === key}
+							onclick={() => setFixed(key, d.publicKey ? label : `flood requests from ${d.sourceHash}`, true)}
 							title="The owner fixed it: take it off the meter now"
 							class="border-line text-fg-dim hover:border-signal hover:text-signal rounded-[var(--radius)] border px-2.5 py-1 text-xs transition-colors disabled:opacity-50"
-							>{fixing === d.publicKey ? 'Marking…' : 'Fixed'}</button
+							>{fixing === key ? 'Marking…' : 'Fixed'}</button
 						>
+						{#if d.publicKey}
 						<label class="flex cursor-pointer items-center justify-end gap-2 text-xs {d.named ? 'text-fg' : 'text-fg-dim'}">
 							<span class="text-right">Named on the public meter</span>
 							<button
@@ -179,6 +198,7 @@
 								<span class="absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform {d.named ? 'translate-x-4' : ''}"></span>
 							</button>
 						</label>
+						{/if}
 					</div>
 				</div>
 			{/each}
@@ -191,12 +211,16 @@
 				<div class="label mb-1.5">Marked fixed</div>
 				{#each data.fixed as f (f.publicKey)}
 					<div class="flex items-center gap-3 py-1 text-xs">
-						<a href="/nodes/{f.publicKey}" class="text-fg-dim hover:text-signal truncate">{f.name || f.publicKey.slice(0, 8)}</a>
+						{#if f.publicKey.length === 2}
+							<span class="text-fg-dim truncate">{fixedLabel(f)}</span>
+						{:else}
+							<a href="/nodes/{f.publicKey}" class="text-fg-dim hover:text-signal truncate">{fixedLabel(f)}</a>
+						{/if}
 						<span class="text-fg-faint tnum">{ago(f.fixedAt)} ago</span>
 						<button
 							type="button"
 							disabled={fixing === f.publicKey}
-							onclick={() => setFixed(f.publicKey, f.name, false)}
+							onclick={() => setFixed(f.publicKey, fixedLabel(f), false)}
 							class="text-signal ml-auto hover:underline disabled:opacity-50">Undo</button
 						>
 					</div>

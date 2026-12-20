@@ -1087,7 +1087,8 @@ func runMeshHealth(ctx context.Context, st *store.Store, engine *analytics.Engin
 			details = nil
 		}
 		h := analytics.EvaluateHealth(analytics.HealthInputs{Now: now, Repeats: list, RepeatsReady: ready,
-			Details: details, Nodes: nodes, UtilPct: util, Radio: analytics.DefaultRadio(), Fixed: st.HealthFixed(now)})
+			Details: details, Nodes: nodes, UtilPct: util, Radio: analytics.DefaultRadio(), Fixed: st.HealthFixed(now),
+			FloodRequests: repeats.FloodRequesters()})
 		m.Set(h)
 		if h.Ready && h.Band != lastBand {
 			log.Info("mesh health", "band", h.Band, "score", h.Score, "red", h.Red, "amber", h.Amber,

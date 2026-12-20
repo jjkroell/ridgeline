@@ -21,10 +21,12 @@ type repeatsReport struct {
 	Ready       bool               `json:"ready"`
 	EvaluatedAt string             `json:"evaluatedAt,omitempty"`
 	Repeats     []analytics.Repeat `json:"repeats"`
+	// FloodRequests: senders making far too many flood requests.
+	FloodRequests []analytics.FloodRequester `json:"floodRequests"`
 }
 
 func (s *Server) adminRepeats(w http.ResponseWriter, _ *http.Request, _ store.User) {
-	rep := repeatsReport{Repeats: []analytics.Repeat{}}
+	rep := repeatsReport{Repeats: []analytics.Repeat{}, FloodRequests: []analytics.FloodRequester{}}
 	if s.repeats != nil {
 		list, at, ready := s.repeats.Repeats()
 		rep.Ready = ready
@@ -42,6 +44,18 @@ func (s *Server) adminRepeats(w http.ResponseWriter, _ *http.Request, _ store.Us
 				}
 			}
 		}
+		now := time.Now()
+		fixed := s.store.HealthFixed(now)
+		for _, f := range s.repeats.FloodRequesters() {
+			if at, ok := fixed[strings.ToUpper(f.SourceHash)]; ok && f.BandSince(now, at) == "" {
+				f.FixedAt = at.UTC().Format(time.RFC3339)
+			}
+			f.SourceNodes = s.keyMatches(f.SourceHash)
+			for i := range f.Dests {
+				f.Dests[i].DestNodes = s.keyMatches(f.Dests[i].Hash)
+			}
+			rep.FloodRequests = append(rep.FloodRequests, f)
+		}
 	}
 	writeJSON(w, rep)
 }
@@ -50,29 +64,27 @@ func (s *Server) adminRepeats(w http.ResponseWriter, _ *http.Request, _ store.Us
 // destination hashes could be (admin only: a byte matches 1 in 256 keys, so
 // this is a shortlist, not an identification).
 func (s *Server) matchRepeatKeys(list []analytics.Repeat) []analytics.Repeat {
-	cache := map[string][]analytics.KeyMatch{}
-	look := func(prefix string) []analytics.KeyMatch {
-		if prefix == "" {
-			return nil
-		}
-		if m, ok := cache[prefix]; ok {
-			return m
-		}
-		rows, err := s.store.NodesByKeyPrefix(prefix, 8)
-		var out []analytics.KeyMatch
-		if err == nil {
-			for _, r := range rows {
-				out = append(out, analytics.KeyMatch{PublicKey: r.PublicKey, Name: r.Name, Role: r.Role, LastSeen: r.LastSeen})
-			}
-		}
-		cache[prefix] = out
-		return out
-	}
 	for i := range list {
-		list[i].SourceNodes = look(list[i].SourceHash)
-		list[i].DestNodes = look(list[i].DestHash)
+		list[i].SourceNodes = s.keyMatches(list[i].SourceHash)
+		list[i].DestNodes = s.keyMatches(list[i].DestHash)
 	}
 	return list
+}
+
+// keyMatches lists the known nodes whose key starts with prefix (at most 8).
+func (s *Server) keyMatches(prefix string) []analytics.KeyMatch {
+	if prefix == "" {
+		return nil
+	}
+	rows, err := s.store.NodesByKeyPrefix(prefix, 8)
+	if err != nil {
+		return nil
+	}
+	var out []analytics.KeyMatch
+	for _, r := range rows {
+		out = append(out, analytics.KeyMatch{PublicKey: r.PublicKey, Name: r.Name, Role: r.Role, LastSeen: r.LastSeen})
+	}
+	return out
 }
 
 // nodeRepeats is the node page's view: this node's own adverts that are being

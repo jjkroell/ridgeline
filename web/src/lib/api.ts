@@ -1630,6 +1630,32 @@ export interface RepeatsReport {
   ready: boolean;
   evaluatedAt?: string;
   repeats: Repeat[];
+  /** Senders making far too many flood requests. */
+  floodRequests?: FloodRequester[];
+}
+/** One sender (a key byte) making far too many flood requests (admin). */
+export interface FloodRequester {
+  sourceHash: string;
+  /** red: 24+ in the last hour; amber: 12+ in some hour of the last 24. */
+  band: 'red' | 'amber';
+  active: boolean;
+  requests: number;
+  /** Receptions of its requests in all: every relay, at every observer. */
+  heard: number;
+  perHour: number;
+  maxPerHour: number;
+  /** Requests in each of the last 24 hours, oldest first. */
+  hourly: number[];
+  copiesLastHour: number;
+  observers: number;
+  maxHops: number;
+  bytes: number;
+  dests: { hash: string; requests: number; destNodes?: KeyMatch[] }[];
+  firstSeen: string;
+  lastSeen: string;
+  sourceNodes?: KeyMatch[];
+  /** Marked fixed on Mesh Health and no longer busy since. */
+  fixedAt?: string;
 }
 export const repeats = {
   list: () => get<RepeatsReport>("/api/admin/repeats"),
@@ -1681,6 +1707,10 @@ export interface HealthDevice {
   named: boolean;
   /** Admin view only: it has a verified owner. */
   claimed?: boolean;
+  /** Admin view only: a flood-request sender, known only by this key byte. */
+  sourceHash?: string;
+  /** Admin view only: the known nodes with that byte. */
+  candidates?: KeyMatch[];
 }
 export interface HealthFactor {
   label: string;

@@ -70,7 +70,7 @@ func (s *Server) adminMeshHealth(w http.ResponseWriter, _ *http.Request, _ store
 			}
 		}
 		if d.SourceHash != "" {
-			d.Candidates = s.keyMatches(d.SourceHash)
+			d.Candidates = senderMatches(s.keyMatches(d.SourceHash))
 		}
 	}
 	type fixed struct {

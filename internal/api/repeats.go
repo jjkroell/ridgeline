@@ -50,7 +50,7 @@ func (s *Server) adminRepeats(w http.ResponseWriter, _ *http.Request, _ store.Us
 			if at, ok := fixed[strings.ToUpper(f.SourceHash)]; ok && f.BandSince(now, at) == "" {
 				f.FixedAt = at.UTC().Format(time.RFC3339)
 			}
-			f.SourceNodes = s.keyMatches(f.SourceHash)
+			f.SourceNodes = senderMatches(s.keyMatches(f.SourceHash))
 			for i := range f.Dests {
 				f.Dests[i].DestNodes = s.keyMatches(f.Dests[i].Hash)
 			}
@@ -69,6 +69,18 @@ func (s *Server) matchRepeatKeys(list []analytics.Repeat) []analytics.Repeat {
 		list[i].DestNodes = s.keyMatches(list[i].DestHash)
 	}
 	return list
+}
+
+// senderMatches drops repeaters from a request sender's shortlist: requests
+// come from companions (logins, status and telemetry asks), never a repeater.
+func senderMatches(list []analytics.KeyMatch) []analytics.KeyMatch {
+	out := list[:0]
+	for _, m := range list {
+		if m.Role != "Repeater" {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // keyMatches lists the known nodes whose key starts with prefix (at most 8).

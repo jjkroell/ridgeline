@@ -163,10 +163,10 @@
 					{/each}
 					{#if d.sourceHash}
 						<div class="text-fg-dim mt-1 pl-5 text-xs">
-							<span class="text-fg-faint">Could be:</span> <KeyMatchList nodes={d.candidates} />
+							<span class="text-fg-faint">Possible senders:</span> <KeyMatchList nodes={d.candidates} />
 						</div>
 						<div class="text-fg-faint mt-0.5 pl-5 text-[0.68rem]">
-							A request carries only the first byte of its sender's key, so these are the known nodes it could be. The public meter shows it as "A device".
+							A request only carries the first two characters of its sender's ID, so this is every known node that could be the one. The public meter shows it as "A device".
 						</div>
 					{/if}
 					{#if d.perHour}

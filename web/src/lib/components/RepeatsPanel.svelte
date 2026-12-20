@@ -240,18 +240,22 @@
 						{/each}
 					</div>
 					<div class="mt-1.5 grid gap-1 pl-5 text-xs" style="grid-template-columns: auto 1fr">
-						<span class="text-fg-faint whitespace-nowrap">From <span class="font-mono">{f.sourceHash}</span>:</span>
-						<span class="text-fg-dim min-w-0"><KeyMatchList nodes={f.sourceNodes} /></span>
+						<span class="text-fg-faint whitespace-nowrap">From <span class="font-mono">{f.sourceHash}</span></span>
+						<span class="text-fg-dim min-w-0"><span class="text-fg-faint">Possible senders:</span> <KeyMatchList nodes={f.sourceNodes} /></span>
 						{#each f.dests.slice(0, 6) as d (d.hash)}
-							<span class="text-fg-faint whitespace-nowrap tnum">To <span class="font-mono">{d.hash}</span> ×{d.requests}:</span>
-							<span class="text-fg-dim min-w-0"><KeyMatchList nodes={d.destNodes} /></span>
+							<span class="text-fg-faint whitespace-nowrap tnum">To <span class="font-mono">{d.hash}</span></span>
+							<span class="text-fg-dim min-w-0"
+								><span class="text-fg-faint tnum">{d.requests.toLocaleString()} request{d.requests === 1 ? '' : 's'} · possible nodes:</span>
+								<KeyMatchList nodes={d.destNodes} /></span
+							>
 						{/each}
 						{#if f.dests.length > 6}
-							<span></span><span class="text-fg-faint">and {f.dests.length - 6} more</span>
+							<span></span><span class="text-fg-faint">and {f.dests.length - 6} more targets</span>
 						{/if}
 					</div>
 					<div class="text-fg-faint mt-0.5 pl-5 text-[0.68rem]">
-						A request carries one byte of each key, so these are the known nodes it could be. Usually an app or script polling
+						A request only carries the first two characters of each node's ID, so each list is every known node that could be the one,
+						and only one of them is. Usually an app or script polling
 						repeaters on a timer; sending to a known path instead of by flood, or polling less often, fixes it.
 					</div>
 				</div>
@@ -302,8 +306,8 @@
 						<div class="mt-1.5 grid gap-1 pl-5 text-xs" style="grid-template-columns: auto 1fr">
 							{#each [{ label: 'From', h: r.sourceHash, nodes: r.sourceNodes }, { label: 'To', h: r.destHash, nodes: r.destNodes }] as side (side.label)}
 								{#if side.h}
-									<span class="text-fg-faint whitespace-nowrap">{side.label} <span class="font-mono">{side.h}</span>:</span>
-									<span class="text-fg-dim">
+									<span class="text-fg-faint whitespace-nowrap">{side.label} <span class="font-mono">{side.h}</span></span>
+									<span class="text-fg-dim"><span class="text-fg-faint">Possible nodes:</span> 
 										{#each side.nodes ?? [] as n, i (n.pubkey)}{i > 0 ? ', ' : ''}<span class="whitespace-nowrap"
 											><a href="/nodes/{n.pubkey}" class="hover:text-signal text-fg">{n.name || n.pubkey.slice(0, 8)}</a
 											>{#if n.role}{' '}<span class="text-[0.62rem]" style="color:{roleColor(n.role)}">{roleLabel(n.role)}</span>{/if}{#if age(n)}<span

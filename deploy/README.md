@@ -189,8 +189,44 @@ Notes on operating this:
   public.** That is a legitimate choice — it is read-only — but it re-opens
   anonymous read. A backend consumer that re-broadcasts to their visitors keeps
   the credential secret.
+- **ACL answers are cached** (`auth_opt_acl_cache_seconds 300` in
+  `mosquitto-jwt.conf`, since 2026-10-07), so a revoked or narrowed account
+  can keep a cached allow for up to 5 minutes.
 - **Watch the load.** `auth_opt_cache false` means every ACL check is an HTTP
   round-trip to ridgelined, including the read check on each message delivered
   to each subscriber. A few consumers on the full firehose multiply that; if it
   starts to show, cache reads with a short TTL rather than turning caching on
   wholesale (a stale *write* allow is a spoofing window, which is why it is off).
+
+### Write-only device accounts (publishers)
+
+Devices that are not MeshCore observers -- first, the TDOA timing receivers --
+publish to the same broker under their own topic, which ridgelined never
+subscribes to, so nothing they send reaches Ridgeline's database. Whatever
+stores that data reads it with an ordinary subscriber account scoped to it.
+
+```jsonc
+"mqttAuth": {
+  …
+  "publishers": [
+    { "username": "rx1", "password": "<32 random chars>" }   // topics default to ["tdoa/rx1/#"]
+  ],
+  "subscribers": [
+    …,
+    { "username": "tdoa-collector", "password": "<32 random chars>", "topics": ["tdoa/#"] }
+  ]
+}
+```
+
+- A publisher may **only publish**, only inside its own filters, and never
+  under `meshcore/` (the observer feed): `config.Load` refuses a filter that is
+  empty, a `$` topic, starts with `meshcore` in any case, or starts with a
+  wildcard, and the ACL check refuses `meshcore/…` again regardless.
+- Publisher and subscriber names share one namespace; `config.Load` refuses a
+  publisher with no password, a `v1_` name, `/ + # $` in its name, or a name
+  already used by the consumer, a subscriber or another publisher.
+- None of the existing subscribers can read `tdoa/…`: their filters only cover
+  `meshcore/…`. Keep it that way -- a receiver's status carries its GPS position.
+- Devices should not publish **retained** messages: the broker persists them to
+  disk (`persistence true`).
+- `GET /api/admin/mqtt-auth` lists publishers alongside subscribers.

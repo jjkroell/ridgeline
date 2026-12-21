@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/jjkroell/ridgeline/internal/auth"
 )
 
 // Config is the daemon's runtime configuration.
@@ -186,6 +188,12 @@ type MQTTAuth struct {
 	// superusers: unlike the ingest consumer above they are bound by the ACL
 	// check, which is what keeps them from publishing.
 	Subscribers []MQTTSubscriber `json:"subscribers"`
+	// Publishers are write-only devices that are not MeshCore observers -- the
+	// TDOA timing receivers first. Each may publish only inside its own topic
+	// filters, which may never reach the meshcore/ feed ridgelined ingests, so
+	// whatever they send stays out of Ridgeline's database. A separate
+	// subscriber account reads it for whatever stores it.
+	Publishers []MQTTPublisher `json:"publishers"`
 }
 
 // Firmware configures the on-demand firmware build service.
@@ -236,6 +244,16 @@ type MQTTSubscriber struct {
 	// meshcore/# (the whole feed). Narrow it to scope someone to one region,
 	// e.g. ["meshcore/YCD/#"]. A requested filter is allowed only when one of
 	// these fully covers it, so "meshcore/+/+/packets" is refused here.
+	Topics []string `json:"topics"`
+}
+
+// MQTTPublisher is one write-only device account on the authenticated broker.
+type MQTTPublisher struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	// Topics are the filters this device may publish inside, defaulting to
+	// tdoa/<username>/#. None may start with meshcore/ or a wildcard: that is
+	// the observer feed, and a publisher writing there would forge observations.
 	Topics []string `json:"topics"`
 }
 
@@ -351,6 +369,35 @@ func Load(path string) (Config, error) {
 		seen[sub.Username] = true
 		if len(sub.Topics) == 0 {
 			sub.Topics = []string{"meshcore/#"}
+		}
+	}
+
+	// Publishers share the namespace: a name must identify exactly one account.
+	for i := range cfg.MQTTAuth.Publishers {
+		pub := &cfg.MQTTAuth.Publishers[i]
+		switch {
+		case pub.Username == "":
+			return cfg, fmt.Errorf("config: mqttAuth.publishers[%d] has no username", i)
+		case strings.ContainsAny(pub.Username, "/+#$") || strings.TrimSpace(pub.Username) != pub.Username:
+			// The name becomes a topic level in the default filter.
+			return cfg, fmt.Errorf("config: mqttAuth.publishers[%d] (%s) may not contain / + # $ or surrounding spaces", i, pub.Username)
+		case placeholderSecret(pub.Password):
+			return cfg, fmt.Errorf("config: mqttAuth.publishers[%d] (%s) has no password or a CHANGE_ME placeholder", i, pub.Username)
+		case strings.HasPrefix(strings.ToLower(pub.Username), "v1_"):
+			return cfg, fmt.Errorf("config: mqttAuth.publishers[%d] (%s) uses the v1_ observer prefix", i, pub.Username)
+		case pub.Username == cfg.MQTTAuth.ConsumerUsername:
+			return cfg, fmt.Errorf("config: mqttAuth.publishers[%d] (%s) collides with the ingest consumer", i, pub.Username)
+		case seen[pub.Username]:
+			return cfg, fmt.Errorf("config: mqttAuth.publishers[%d] (%s) duplicates another subscriber or publisher", i, pub.Username)
+		}
+		seen[pub.Username] = true
+		if len(pub.Topics) == 0 {
+			pub.Topics = []string{"tdoa/" + pub.Username + "/#"}
+		}
+		for _, t := range pub.Topics {
+			if t == "" || strings.HasPrefix(t, "$") || auth.IsObserverFeedTopic(t) {
+				return cfg, fmt.Errorf("config: mqttAuth.publishers[%d] (%s) topic %q is empty, a $ topic, or reaches the meshcore/ observer feed", i, pub.Username, t)
+			}
 		}
 	}
 	return cfg, nil

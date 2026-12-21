@@ -127,6 +127,70 @@ func TestSubscriberDefaultsAndValidation(t *testing.T) {
 	})
 }
 
+func TestPublisherDefaultsAndValidation(t *testing.T) {
+	write := func(t *testing.T, body string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "config.json")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatalf("write config: %v", err)
+		}
+		return path
+	}
+	const head = `{"mqttAuth": {"audience": "a", "consumerUsername": "ridgelined", "consumerPassword": "s3cret",
+	  "subscribers": [{"username": "site", "password": "pw"}], "publishers": [`
+
+	t.Run("topics default to the publisher's own tdoa subtree", func(t *testing.T) {
+		cfg, err := Load(write(t, head+`{"username": "rx1", "password": "pw1"}]}}`))
+		if err != nil {
+			t.Fatalf("load: %v", err)
+		}
+		got := cfg.MQTTAuth.Publishers[0].Topics
+		if len(got) != 1 || got[0] != "tdoa/rx1/#" {
+			t.Errorf("Topics = %v, want [tdoa/rx1/#]", got)
+		}
+	})
+
+	t.Run("an explicit topic outside the feed is kept", func(t *testing.T) {
+		cfg, err := Load(write(t, head+`{"username": "rx1", "password": "pw1", "topics": ["lab/rx1/#"]}]}}`))
+		if err != nil {
+			t.Fatalf("load: %v", err)
+		}
+		if got := cfg.MQTTAuth.Publishers[0].Topics; len(got) != 1 || got[0] != "lab/rx1/#" {
+			t.Errorf("Topics = %v, want [lab/rx1/#]", got)
+		}
+	})
+
+	rejected := map[string]string{
+		"no password":               `{"username": "rx1"}`,
+		"placeholder password":      `{"username": "rx1", "password": "CHANGE_ME"}`,
+		"empty username":            `{"password": "pw"}`,
+		"slash in username":         `{"username": "rx/1", "password": "pw"}`,
+		"wildcard in username":      `{"username": "rx+", "password": "pw"}`,
+		"observer prefix":           `{"username": "v1_ABCD", "password": "pw"}`,
+		"consumer collision":        `{"username": "ridgelined", "password": "pw"}`,
+		"subscriber collision":      `{"username": "site", "password": "pw"}`,
+		"observer feed topic":       `{"username": "rx1", "password": "pw", "topics": ["meshcore/YVR/#"]}`,
+		"observer feed, other case": `{"username": "rx1", "password": "pw", "topics": ["MeshCore/#"]}`,
+		"wildcard first level":      `{"username": "rx1", "password": "pw", "topics": ["+/rx1/#"]}`,
+		"everything":                `{"username": "rx1", "password": "pw", "topics": ["#"]}`,
+		"broker internals":          `{"username": "rx1", "password": "pw", "topics": ["$SYS/#"]}`,
+		"empty topic":               `{"username": "rx1", "password": "pw", "topics": [""]}`,
+	}
+	for name, pub := range rejected {
+		t.Run(name+" is refused", func(t *testing.T) {
+			if _, err := Load(write(t, head+pub+`]}}`)); err == nil {
+				t.Fatal("Load succeeded, want an error")
+			}
+		})
+	}
+
+	t.Run("duplicate publishers are refused", func(t *testing.T) {
+		if _, err := Load(write(t, head+`{"username": "rx1", "password": "a"}, {"username": "rx1", "password": "b"}]}}`)); err == nil {
+			t.Fatal("Load succeeded, want an error")
+		}
+	})
+}
+
 // Placeholder or empty broker secrets are refused once observer auth is on.
 func TestPlaceholderBrokerSecretsRefused(t *testing.T) {
 	for name, body := range map[string]string{

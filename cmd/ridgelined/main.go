@@ -235,16 +235,26 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 			Topics:   sub.Topics,
 		})
 	}
+	publishers := make([]api.MQTTPublisher, 0, len(cfg.MQTTAuth.Publishers))
+	for _, pub := range cfg.MQTTAuth.Publishers {
+		publishers = append(publishers, api.MQTTPublisher{
+			Username: pub.Username,
+			Password: pub.Password,
+			Topics:   pub.Topics,
+		})
+	}
 	apiServer.SetMQTTAuth(api.MQTTAuthConfig{
 		Audience:         cfg.MQTTAuth.Audience,
 		ExtraAudiences:   cfg.MQTTAuth.ExtraAudiences,
 		ConsumerUsername: cfg.MQTTAuth.ConsumerUsername,
 		ConsumerPassword: cfg.MQTTAuth.ConsumerPassword,
 		Subscribers:      subscribers,
+		Publishers:       publishers,
 	})
 	if cfg.MQTTAuth.Audience != "" {
 		log.Info("observer token auth enabled", "audience", cfg.MQTTAuth.Audience,
-			"extraAudiences", cfg.MQTTAuth.ExtraAudiences, "subscribers", len(subscribers))
+			"extraAudiences", cfg.MQTTAuth.ExtraAudiences, "subscribers", len(subscribers),
+			"publishers", len(publishers))
 	}
 
 	// On-demand firmware builds. ridgelined owns the queue and the artifacts but

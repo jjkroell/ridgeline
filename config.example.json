@@ -27,6 +27,13 @@
         "password": "CHANGE_ME_subscriber_secret",
         "topics": ["meshcore/#"]
       }
+    ],
+    "publishers": [
+      {
+        "username": "example-receiver",
+        "password": "CHANGE_ME_publisher_secret",
+        "topics": ["tdoa/example-receiver/#"]
+      }
     ]
   }
 }

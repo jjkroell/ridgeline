@@ -34,11 +34,22 @@ type MQTTAuthConfig struct {
 	// password accounts, like the ingest consumer, but deliberately NOT
 	// superusers, so every topic they touch goes through the ACL check.
 	Subscribers []MQTTSubscriber
+	// Publishers are write-only device accounts (password, not token) scoped to
+	// topics outside the observer feed. See auth.AuthorizePublisherTopic.
+	Publishers []MQTTPublisher
 }
 
 // MQTTSubscriber is one read-only downstream consumer, with the subscription
 // filters it is scoped to.
 type MQTTSubscriber struct {
+	Username string
+	Password string
+	Topics   []string
+}
+
+// MQTTPublisher is one write-only device account and the topic filters it may
+// publish inside.
+type MQTTPublisher struct {
 	Username string
 	Password string
 	Topics   []string
@@ -171,6 +182,17 @@ func (s *Server) mqttAuthUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A write-only device. Same reasoning as subscribers: password only, and
+	// config.Load keeps its name out of the observer and subscriber namespaces.
+	if pub, ok := s.mqttPublisher(req.Username, req.Password); ok {
+		if first := s.mqttPubSeen.record(pub.Username, time.Now()); first {
+			s.log.Info("mqtt publisher connected", "username", pub.Username,
+				"clientid", req.ClientID, "topics", strings.Join(pub.Topics, ","))
+		}
+		writeJSON(w, mqttAuthReply{Ok: true})
+		return
+	}
+
 	if !strings.HasPrefix(strings.ToLower(req.Username), strings.ToLower(auth.ObserverUsernamePrefix)) {
 		// Log the username here too. A client whose username is simply shaped
 		// differently -- a non-MeshCore observer implementation, say -- is
@@ -270,6 +292,19 @@ func (s *Server) mqttAuthACL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Write-only devices: publish inside their own filters, never the observer
+	// feed, never read.
+	if pub, ok := s.mqttPublisherByName(req.Username); ok {
+		if !auth.AuthorizePublisherTopic(pub.Topics, req.Topic, write) {
+			s.log.Info("mqtt acl denied for publisher", "username", req.Username,
+				"topic", req.Topic, "acc", req.Acc, "allowed", strings.Join(pub.Topics, ","))
+			mqttAuthDeny(w, "topic is outside this publisher's scope")
+			return
+		}
+		writeJSON(w, mqttAuthReply{Ok: true})
+		return
+	}
+
 	// The username was proven to match the token's key at the user stage, so it
 	// is the identity to bind against here.
 	pubkey := strings.ToUpper(strings.TrimPrefix(
@@ -299,12 +334,24 @@ func (s *Server) adminMQTTAuth(w http.ResponseWriter, _ *http.Request, _ store.U
 		}
 		subs = append(subs, row)
 	}
+	pubs := make([]map[string]any, 0, len(s.mqttAuth.Publishers))
+	for _, pub := range s.mqttAuth.Publishers {
+		row := map[string]any{"username": pub.Username, "topics": pub.Topics, "connected": false}
+		if seen, ok := s.mqttPubSeen.get(pub.Username); ok {
+			row["connected"] = true
+			row["firstAuth"] = seen.FirstAuth
+			row["lastAuth"] = seen.LastAuth
+			row["count"] = seen.Count
+		}
+		pubs = append(pubs, row)
+	}
 	writeJSON(w, map[string]any{
 		"enabled":        s.mqttAuth.Enabled(),
 		"audience":       s.mqttAuth.Audience,
 		"extraAudiences": s.mqttAuth.ExtraAudiences,
 		"observers":      s.mqttAuthSeen.list(),
 		"subscribers":    subs,
+		"publishers":     pubs,
 	})
 }
 
@@ -348,6 +395,35 @@ func (s *Server) mqttSubscriberByName(user string) (MQTTSubscriber, bool) {
 		}
 	}
 	return MQTTSubscriber{}, false
+}
+
+// mqttPublisher matches a username/password pair against the configured
+// write-only device accounts, comparing every entry like mqttSubscriber does.
+func (s *Server) mqttPublisher(user, pass string) (MQTTPublisher, bool) {
+	var match MQTTPublisher
+	found := false
+	for _, pub := range s.mqttAuth.Publishers {
+		if pub.Username == "" || pub.Password == "" {
+			continue
+		}
+		userOK := subtle.ConstantTimeCompare([]byte(user), []byte(pub.Username)) == 1
+		passOK := subtle.ConstantTimeCompare([]byte(pass), []byte(pub.Password)) == 1
+		if userOK && passOK && !found {
+			match, found = pub, true
+		}
+	}
+	return match, found
+}
+
+// mqttPublisherByName looks a publisher up for the ACL stage, which receives no
+// password.
+func (s *Server) mqttPublisherByName(user string) (MQTTPublisher, bool) {
+	for _, pub := range s.mqttAuth.Publishers {
+		if pub.Username != "" && pub.Username == user {
+			return pub, true
+		}
+	}
+	return MQTTPublisher{}, false
 }
 
 func mqttAuthDeny(w http.ResponseWriter, reason string) {

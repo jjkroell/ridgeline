@@ -38,6 +38,10 @@ func newMQTTAuthEnv(t *testing.T) (string, func()) {
 		Subscribers: []MQTTSubscriber{
 			{Username: "site-all", Password: "site-secret", Topics: []string{"meshcore/#"}},
 			{Username: "site-ycd", Password: "ycd-secret", Topics: []string{"meshcore/YCD/#"}},
+			{Username: "tdoa-collector", Password: "collector-secret", Topics: []string{"tdoa/#"}},
+		},
+		Publishers: []MQTTPublisher{
+			{Username: "rx1", Password: "rx1-secret", Topics: []string{"tdoa/rx1/#"}},
 		},
 	})
 	ts := httptest.NewServer(srv.Handler())
@@ -159,6 +163,24 @@ func TestMQTTAuthUser(t *testing.T) {
 		}
 	})
 
+	t.Run("publisher authenticates by password", func(t *testing.T) {
+		if _, reply := post(t, base, "/api/mqtt-auth/user", map[string]any{
+			"username": "rx1", "password": "rx1-secret", "clientid": "tdoa-rx1",
+		}); !reply.Ok {
+			t.Fatalf("publisher rejected: %q", reply.Error)
+		}
+		if _, reply := post(t, base, "/api/mqtt-auth/user", map[string]any{
+			"username": "rx1", "password": "site-secret", "clientid": "tdoa-rx1",
+		}); reply.Ok {
+			t.Fatal("Ok = true for a publisher presenting a subscriber's password")
+		}
+		if _, reply := post(t, base, "/api/mqtt-auth/user", map[string]any{
+			"username": "rx2", "password": "rx1-secret", "clientid": "tdoa-rx2",
+		}); reply.Ok {
+			t.Fatal("Ok = true for an unknown publisher name")
+		}
+	})
+
 	t.Run("ingest consumer authenticates by password", func(t *testing.T) {
 		if _, reply := post(t, base, "/api/mqtt-auth/user", map[string]any{
 			"username": "ridgelined", "password": "consumer-secret", "clientid": "ridgelined",
@@ -206,6 +228,27 @@ func TestMQTTAuthACL(t *testing.T) {
 		{"region-scoped subscriber cannot read another region", "site-ycd", "meshcore/YVR/" + pubHex + "/packets", mosqACLRead, false},
 		{"region-scoped subscriber cannot widen via a wildcard", "site-ycd", "meshcore/+/+/packets", mosqACLSubscribe, false},
 		{"subscriber cannot read broker internals", "site-all", "$SYS/broker/clients/total", mosqACLRead, false},
+
+		// Publishers: write inside their own subtree, nothing else -- above all
+		// never into the observer feed ridgelined stores.
+		{"publisher publishes its packets", "rx1", "tdoa/rx1/packets", mosqACLWrite, true},
+		{"publisher publishes its status", "rx1", "tdoa/rx1/status", mosqACLWrite, true},
+		{"publisher cannot publish as another receiver", "rx1", "tdoa/rx2/packets", mosqACLWrite, false},
+		{"publisher cannot forge an observation", "rx1", "meshcore/YVR/" + pubHex + "/packets", mosqACLWrite, false},
+		{"publisher cannot read its own topic", "rx1", "tdoa/rx1/packets", mosqACLRead, false},
+		{"publisher cannot subscribe", "rx1", "tdoa/#", mosqACLSubscribe, false},
+		{"publisher cannot read the observer feed", "rx1", "meshcore/#", mosqACLSubscribe, false},
+
+		// The TDOA feed is private: only the collector reads it.
+		{"collector subscribes to the TDOA feed", "tdoa-collector", "tdoa/#", mosqACLSubscribe, true},
+		{"collector reads a receiver's packets", "tdoa-collector", "tdoa/rx1/packets", mosqACLRead, true},
+		{"collector cannot publish", "tdoa-collector", "tdoa/rx1/packets", mosqACLWrite, false},
+		{"collector cannot read the observer feed", "tdoa-collector", "meshcore/YVR/" + pubHex + "/packets", mosqACLRead, false},
+		{"full-feed subscriber cannot see TDOA", "site-all", "tdoa/#", mosqACLSubscribe, false},
+		{"full-feed subscriber cannot read a receiver", "site-all", "tdoa/rx1/status", mosqACLRead, false},
+		{"region subscriber cannot see TDOA", "site-ycd", "tdoa/rx1/status", mosqACLRead, false},
+		{"observer cannot read TDOA", user, "tdoa/rx1/status", mosqACLRead, false},
+		{"observer cannot publish into TDOA", user, "tdoa/rx1/packets", mosqACLWrite, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

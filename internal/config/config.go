@@ -14,6 +14,10 @@ import (
 type Config struct {
 	// ListenAddr is the host:port the HTTP/WebSocket server binds to.
 	ListenAddr string `json:"listenAddr"`
+	// MetricsListen, if set, serves a Prometheus /metrics page there (health
+	// counters from memory, no queries). It has no login: bind it to loopback,
+	// or inside Docker publish it to the host's 127.0.0.1 only.
+	MetricsListen string `json:"metricsListen"`
 	// DBPath is the SQLite database file path.
 	DBPath string `json:"dbPath"`
 	// WebDir is the directory of built static web assets to serve. Empty

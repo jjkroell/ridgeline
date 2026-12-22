@@ -43,6 +43,7 @@ func (in *Ingestor) receive(_ mqtt.Client, msg mqtt.Message) {
 	// this instant. On the next reconnect this marks the last moment before the
 	// silence began, which is how the gap is measured (see reconnectGap).
 	in.lastMsg.Store(now.UnixNano())
+	in.received.Add(1)
 
 	size := int64(len(msg.Payload()))
 	if size > maxQueuedMessage {
@@ -54,6 +55,7 @@ func (in *Ingestor) receive(_ mqtt.Client, msg mqtt.Message) {
 	if in.queuedBytes.Add(size) > maxQueueBytes {
 		in.queuedBytes.Add(-size)
 		in.queueFull.Add(1)
+		in.refused.Add(1)
 		return
 	}
 	select {
@@ -61,6 +63,7 @@ func (in *Ingestor) receive(_ mqtt.Client, msg mqtt.Message) {
 	default:
 		in.queuedBytes.Add(-size)
 		in.queueFull.Add(1)
+		in.refused.Add(1)
 	}
 }
 
@@ -92,7 +95,10 @@ func (in *Ingestor) work() {
 
 func (in *Ingestor) take(a arrival, lag *lagReport) {
 	in.queuedBytes.Add(-int64(len(a.msg.Payload())))
-	switch waited := time.Since(a.at); lag.observe(waited) {
+	waited := time.Since(a.at)
+	in.lastWaitNs.Store(int64(waited))
+	in.handled.Add(1)
+	switch lag.observe(waited) {
 	case lagStarted:
 		in.log.Warn("ingest is behind; messages are queued", "broker", in.cfg.Broker,
 			"behind", waited.Round(time.Second), "queued", len(in.queue))

@@ -39,6 +39,7 @@ func init() {
 }
 
 type Server struct {
+	httpStats httpStats // per-route request counts for metrics
 	store   *store.Store
 	log     *slog.Logger
 	version string
@@ -372,7 +373,7 @@ func (s *Server) Handler() http.Handler {
 	// Origin vs Host); non-browser clients send neither header and pass. This is
 	// what stops login CSRF, where no session token exists to check.
 	xo := http.NewCrossOriginProtection()
-	return limitBody(xo.Handler(noStoreWhenSignedIn(s.freshNodesAfterWrites(mux))))
+	return limitBody(xo.Handler(noStoreWhenSignedIn(s.freshNodesAfterWrites(s.countRequests(mux)))))
 }
 
 // noStoreWhenSignedIn marks every API response to a signed-in request

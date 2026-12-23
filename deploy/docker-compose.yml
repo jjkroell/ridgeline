@@ -67,8 +67,12 @@ services:
       # A MeshCore checkout, read only to enumerate boards/environments for the
       # catalogue. Shared with the builder, which is what keeps it current.
       - meshcore-src:/meshcore-src:ro
-    # No host port: caddy reaches it over the compose network as ridgelined:8080.
+    # No public host port: caddy reaches it over the compose network as ridgelined:8080.
     # Health surfaces in `docker ps` (the image self-probes /api/health).
+    # The Prometheus /metrics page (config "metricsListen": ":9464") is published to
+    # the VM's loopback only; the monitoring box reaches it through an SSH tunnel.
+    ports:
+      - "127.0.0.1:9464:9464"
     healthcheck:
       test: ["CMD", "/app/ridgelined", "-healthcheck", "-config", "/config/config.json"]
       interval: 30s

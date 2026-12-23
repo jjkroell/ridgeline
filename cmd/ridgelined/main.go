@@ -25,6 +25,7 @@ import (
 	"github.com/jjkroell/ridgeline/internal/github"
 	"github.com/jjkroell/ridgeline/internal/ingest"
 	"github.com/jjkroell/ridgeline/internal/mail"
+	"github.com/jjkroell/ridgeline/internal/metrics"
 	"github.com/jjkroell/ridgeline/internal/store"
 )
 
@@ -300,9 +301,11 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	// from memory as each observation is stored, so it costs no queries.
 	repeats := analytics.NewRepeatTracker()
 	apiServer.SetRepeatTracker(repeats)
+	counts := metrics.NewCounts()
 	onObservation := func(o store.Observation) {
 		apiServer.Broadcast(o)
 		repeats.Observe(o)
+		counts.Observe(o)
 	}
 	for _, bcfg := range brokers {
 		in := ingest.New(bcfg, st, log)
@@ -369,6 +372,19 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 		}
 	})
 	go runMeshHealth(ctx, st, engine, repeats, meshHealth, healthKick, log)
+	if cfg.MetricsListen != "" {
+		ms := &metrics.Source{Counts: counts, Ingestors: ingestors, Store: st, API: apiServer, Health: meshHealth,
+			Version: version, Started: time.Now()}
+		msrv := &http.Server{Addr: cfg.MetricsListen, Handler: ms, ReadHeaderTimeout: 5 * time.Second,
+			ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, MaxHeaderBytes: 8 << 10}
+		go func() {
+			log.Info("metrics listening", "addr", cfg.MetricsListen)
+			if err := msrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Error("metrics server exited", "err", err)
+			}
+		}()
+		defer msrv.Close()
+	}
 	go loadSOSAlert(ctx, st, log)
 	go runSOSRetirement(ctx, st, log)
 	go apiServer.WatchSuggestions(ctx)

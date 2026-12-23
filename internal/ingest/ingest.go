@@ -97,6 +97,10 @@ type Ingestor struct {
 	// on the hot path.
 	lastMsg  atomic.Int64
 	downtime atomic.Int64 // cumulative nanoseconds disconnected
+	// Running totals for metrics (queueFull above is reset by each report).
+	received, refused, handled atomic.Int64
+	lastWaitNs                 atomic.Int64 // queue wait of the last message handled
+	connected                  atomic.Bool  // set by paho's connect / lost handlers
 	// commitFn lets tests observe what the pen releases without standing up a
 	// store. nil in production, where commit() is called directly.
 	commitFn func(store.Observation) bool
@@ -152,6 +156,7 @@ func (in *Ingestor) Start() error {
 	// published while disconnected are gone — not queued, not retried — so the
 	// loss must at least be visible and measurable.
 	opts.SetConnectionLostHandler(func(_ mqtt.Client, err error) {
+		in.connected.Store(false)
 		in.lostAt.Store(time.Now())
 		in.log.Warn("mqtt connection lost — packets published while disconnected are unrecoverable",
 			"broker", in.cfg.Broker, "err", err)
@@ -164,6 +169,7 @@ func (in *Ingestor) Start() error {
 		opts.SetPassword(in.cfg.Password)
 	}
 	opts.SetOnConnectHandler(func(c mqtt.Client) {
+		in.connected.Store(true)
 		// Report how long the gap was. A reconnect on its own says little; the
 		// downtime is the part that maps to lost packets. Measured from the last
 		// message received, not from when paho detected the loss — the socket was

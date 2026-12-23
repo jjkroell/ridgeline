@@ -409,6 +409,9 @@ type Store struct {
 	// Seeded at Open, adjusted by every insert/delete in this process, and
 	// re-synced daily (RecountObservations) to absorb external tools.
 	obsCount atomic.Int64
+	// Write timing for metrics: observations recorded, total and longest time
+	// in Record (lock wait included: that is what ingest feels).
+	recN, recNs, recMaxNs atomic.Int64
 
 	// path is the database file, for reporting its size on disk.
 	path string
@@ -999,6 +1002,14 @@ type Observation struct {
 // Record persists an observation: it inserts the observation row, updates the
 // observer, and (for Adverts) upserts the announcing node.
 func (s *Store) Record(o Observation) error {
+	start := time.Now()
+	defer func() {
+		d := int64(time.Since(start))
+		s.recN.Add(1)
+		s.recNs.Add(d)
+		for m := s.recMaxNs.Load(); d > m && !s.recMaxNs.CompareAndSwap(m, d); m = s.recMaxNs.Load() {
+		}
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1283,3 +1294,12 @@ func optF(f *float64) any {
 	}
 	return *f
 }
+
+// WriteStats reports observations recorded since start, their total time in
+// Record, and the longest single one since the last call (which resets it).
+func (s *Store) WriteStats() (n int64, total, longest time.Duration) {
+	return s.recN.Load(), time.Duration(s.recNs.Load()), time.Duration(s.recMaxNs.Swap(0))
+}
+
+// ObservationCount is the in-memory row count of observations (no query).
+func (s *Store) ObservationCount() int64 { return s.obsCount.Load() }

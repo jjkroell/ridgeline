@@ -1,0 +1,17 @@
+# systemd --user unit on the monitoring box: keeps an SSH tunnel from
+# 127.0.0.1:19464 here to the VM's loopback-only metrics port (127.0.0.1:9464).
+# Install: cp to ~/.config/systemd/user/, then  systemctl --user enable --now ridgeline-metrics-tunnel
+[Unit]
+Description=SSH tunnel to Ridgeline prod /metrics (VM 127.0.0.1:9464 -> 127.0.0.1:19464)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/ssh -N -T -i %h/.ssh/corescope_deploy \
+  -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+  -o BatchMode=yes -o StrictHostKeyChecking=yes \
+  -L 127.0.0.1:19464:127.0.0.1:9464 ve7kod@lnuvm159.ubc.bcwarn.net
+Restart=always
+RestartSec=20
+
+[Install]
+WantedBy=default.target

@@ -727,6 +727,11 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	// Permanent first-seen record; see first_seen.go.
+	if err := migrateFirstSeenLedger(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	// One-time release of any observer still held by the removed retirement
 	// feature. Runs after the pubkey merge so a retirement carried through that
 	// merge is cleared too. Without this an observer retired before the upgrade
@@ -1141,7 +1146,7 @@ func (s *Store) Record(o Observation) error {
 			INSERT INTO nodes
 				(pubkey, name, role, latitude, longitude, has_location,
 				 first_seen, last_seen, last_advert, advert_count, advert_tx_count, hash_size, radio, last_heard)
-			VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?,?)
+			VALUES (?,?,?,?,?,?,COALESCE((SELECT first_seen FROM node_first_seen WHERE pubkey = UPPER(?)), ?),?,?,1,?,?,?,?)
 			ON CONFLICT(pubkey) DO UPDATE SET
 				name         = COALESCE(NULLIF(excluded.name,''), nodes.name),
 				role         = excluded.role,
@@ -1160,10 +1165,16 @@ func (s *Store) Record(o Observation) error {
 				radio        = COALESCE(NULLIF(excluded.radio,''), nodes.radio),
 				last_heard   = MAX(COALESCE(nodes.last_heard,''), excluded.last_heard)`,
 			a.PublicKey, nullStr(a.Name), a.DeviceRole.String(),
-			lat, lon, boolInt(a.HasLocation), ts, ts, ts, txInc, advertHashSize, nullStr(observerRadio), ts,
+			lat, lon, boolInt(a.HasLocation), a.PublicKey, ts, ts, ts, txInc, advertHashSize, nullStr(observerRadio), ts,
 			txInc,
 		); err != nil {
 			return fmt.Errorf("store: upsert node: %w", err)
+		}
+		// Remember the first sighting for good (a PK probe; no-op once recorded),
+		// so retention deleting the row can't reset it. See first_seen.go.
+		if _, err := tx.Exec(`INSERT INTO node_first_seen (pubkey, first_seen) VALUES (UPPER(?), ?)
+			ON CONFLICT(pubkey) DO NOTHING`, a.PublicKey, ts); err != nil {
+			return fmt.Errorf("store: first-seen ledger: %w", err)
 		}
 	}
 

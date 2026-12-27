@@ -452,7 +452,10 @@ func (s *Store) purgeTargets(observers, bridges, nodes []string, cascadeUserData
 		res.Nodes += n
 
 		if !cascadeUserData {
-			continue
+			continue // retention: the first-seen record outlives the row too
+		}
+		if err := forgetFirstSeen(tx, k); err != nil {
+			return res, err
 		}
 		for _, c := range []struct {
 			query string
@@ -506,6 +509,11 @@ func (s *Store) purgeTargets(observers, bridges, nodes []string, cascadeUserData
 		n, _ := r.RowsAffected()
 		res.Nodes += n
 		res.OrphanNodes += n
+		if cascadeUserData {
+			if err := forgetFirstSeen(tx, k); err != nil {
+				return res, err
+			}
+		}
 	}
 
 	// Delete observer rows for purged observers, along with their device

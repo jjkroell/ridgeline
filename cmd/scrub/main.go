@@ -31,6 +31,7 @@ func main() {
 	for k := range targets {
 		res, err := db.Exec(`DELETE FROM nodes WHERE UPPER(pubkey) = ?`, k)
 		must(err)
+		db.Exec(`DELETE FROM node_first_seen WHERE pubkey = ?`, k) // table may not exist on an old DB
 		n, _ := res.RowsAffected()
 		nodeDel += n
 	}

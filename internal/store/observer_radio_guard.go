@@ -573,6 +573,11 @@ func (s *Store) RetractObserverSince(observerID, since string) (RetractResult, e
 		}
 		n, _ := r.RowsAffected()
 		res.Nodes += n
+		// First heard inside the off-mesh window, so its first-seen record is
+		// from that window too: it goes with the node.
+		if err := forgetFirstSeen(tx, k); err != nil {
+			return res, err
+		}
 	}
 
 	if err := tx.Commit(); err != nil {

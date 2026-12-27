@@ -34,8 +34,9 @@ func ConsensusHashSizes(st *store.Store, cutoffISO string) (map[string]int, erro
 	}
 
 	type sizedCopy struct {
-		t  time.Time
-		hs int
+		hash string
+		t    time.Time
+		hs   int
 	}
 	perNode := map[string][]sizedCopy{}
 	for _, ro := range advs {
@@ -58,17 +59,26 @@ func ConsensusHashSizes(st *store.Store, cutoffISO string) (map[string]int, erro
 			continue
 		}
 		perNode[pkt.Advert.PublicKey] = append(perNode[pkt.Advert.PublicKey],
-			sizedCopy{t: parseTime(ro.ReceivedAt), hs: hs})
+			sizedCopy{hash: pkt.MessageHash, t: parseTime(ro.ReceivedAt), hs: hs})
 	}
 
 	out := make(map[string]int, len(perNode))
 	for pk, copies := range perNode {
 		// Collapse copies into per-transmission votes (modal size of each
 		// transmission's copies), then take the confident majority across them.
-		sort.Slice(copies, func(i, j int) bool { return copies[i].t.Before(copies[j].t) })
+		// Copies of one transmission share its message hash; a hash heard again
+		// more than advertTxGap after its previous copy is a separate (replayed)
+		// transmission. Grouping by time alone merged adverts sent seconds apart.
+		sort.Slice(copies, func(i, j int) bool {
+			if copies[i].hash != copies[j].hash {
+				return copies[i].hash < copies[j].hash
+			}
+			return copies[i].t.Before(copies[j].t)
+		})
 		votes := map[int]int{}
 		group := map[int]int{}
 		var prev time.Time
+		var prevHash string
 		flush := func() {
 			if len(group) == 0 {
 				return
@@ -77,11 +87,11 @@ func ConsensusHashSizes(st *store.Store, cutoffISO string) (map[string]int, erro
 			group = map[int]int{}
 		}
 		for _, c := range copies {
-			if !prev.IsZero() && c.t.Sub(prev) > advertTxGap {
+			if c.hash != prevHash || (!prev.IsZero() && c.t.Sub(prev) > advertTxGap) {
 				flush()
 			}
 			group[c.hs]++
-			prev = c.t
+			prev, prevHash = c.t, c.hash
 		}
 		flush()
 

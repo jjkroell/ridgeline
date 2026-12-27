@@ -1033,6 +1033,15 @@ func (s *Store) Record(o Observation) error {
 			p.MessageHash).Scan(&one) == sql.ErrNoRows
 	}
 
+	// For a node-writing advert, note when this advert (its message hash) was
+	// last stored, BEFORE this copy goes in: that decides whether the copy is a
+	// new transmission (see advertTxIncrement). One idx_obs_hash probe, adverts only.
+	var prevHashAt string
+	if a := p.Advert; a != nil && a.PublicKey != "" && a.SignatureValid {
+		tx.QueryRow(`SELECT COALESCE(MAX(received_at),'') FROM obs WHERE message_hash = ?`,
+			p.MessageHash).Scan(&prevHashAt)
+	}
+
 	rawHex := o.RawHex
 	if rawHex == "" {
 		rawHex = p.PayloadRaw
@@ -1112,11 +1121,11 @@ func (s *Store) Record(o Observation) error {
 				}
 			}
 		}
-		// Count actual advert transmissions, not raw observations: re-floods and
-		// multi-observer copies of one advert all arrive within a few seconds, so
-		// this counts a new transmission only when it lands >30s after the node's
-		// previous advert. (Mirrors analytics.summarizeAdverts.)
-		txInc := advertTxIncrement(tx, a.PublicKey, o.ReceivedAt)
+		// Count actual advert transmissions, not raw observations: re-flood and
+		// multi-observer copies of one advert share its message hash, so a copy is
+		// a new transmission only when its hash is new (or last seen long ago).
+		// (Mirrors analytics.summarizeAdverts.)
+		txInc := advertTxIncrement(prevHashAt, o.ReceivedAt)
 		// The advert's path-length byte carries the originating node's own
 		// hash size (1, 2, or 3 bytes) — the length of the key prefix by which
 		// this node is identified in packet paths. A zero-hop (direct) advert
@@ -1197,23 +1206,24 @@ func (s *Store) mayUpsertNode(tx *sql.Tx, o Observation, pubkey string) bool {
 	return n > 0
 }
 
-// advertTxGap is how far apart two adverts must land to count as separate
-// transmissions; closer ones are re-flood / multi-observer copies of the same
-// broadcast (late reflood through distant hops can trail the first copy by a
-// minute). Keep in sync with analytics.advertTxGap (backfill + cadence grouping).
+// advertTxGap: copies of one advert (same message hash) landing within this of
+// the previous copy belong to the same transmission (late reflood through distant
+// hops can trail the first copy by a minute); a copy arriving later than that is
+// a fresh transmission of the same bytes, i.e. a replay. Keep in sync with
+// analytics.advertTxGap (backfill, cadence grouping, hash-size vote).
 const advertTxGap = 90 * time.Second
 
-// advertTxIncrement returns 1 when this advert (at receivedAt) starts a new
-// transmission for the node — a brand-new node, or an advert landing more than
-// advertTxGap after the node's previous one — and 0 when it's just another
-// observation (re-flood / different observer) of the current transmission.
-func advertTxIncrement(tx *sql.Tx, pubkey string, receivedAt time.Time) int {
-	var prev string
-	tx.QueryRow(`SELECT COALESCE(last_advert,'') FROM nodes WHERE pubkey = ?`, pubkey).Scan(&prev)
-	if prev == "" {
+// advertTxIncrement returns 1 when an advert copy received at receivedAt starts
+// a new transmission and 0 when it's another copy of one already counted.
+// prevHashAt is the latest stored reception of the same message hash ("" when
+// none). Each advert carries its own timestamp and so its own hash, which is why
+// adverts sent seconds apart still count separately; grouping by time alone
+// merged them, because every trailing copy kept the window open.
+func advertTxIncrement(prevHashAt string, receivedAt time.Time) int {
+	if prevHashAt == "" {
 		return 1
 	}
-	pt, err := time.Parse(time.RFC3339Nano, prev)
+	pt, err := time.Parse(time.RFC3339Nano, prevHashAt)
 	if err != nil {
 		return 1
 	}

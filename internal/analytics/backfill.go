@@ -8,9 +8,9 @@ import (
 )
 
 // BackfillAdvertTx recomputes advert_tx_count for every node from the full stored
-// advert history, using the same advertTxGap transmission grouping as the live
-// ingest counter (re-flood / multi-observer copies of one advert within the gap
-// are one transmission). Intended to run once, right after the column is added.
+// advert history, grouped like the live ingest counter: copies of one advert
+// share its message hash, and copies of a hash within advertTxGap of the
+// previous copy are one transmission. Intended to run once, right after the column is added.
 // Returns the number of nodes seeded and the total transmissions counted.
 func BackfillAdvertTx(st *store.Store) (nodeCount, txTotal int, err error) {
 	raws, err := st.AdvertObservationsChrono() // oldest first
@@ -28,11 +28,11 @@ func BackfillAdvertTx(st *store.Store) (nodeCount, txTotal int, err error) {
 		if terr != nil {
 			continue
 		}
-		key := p.Advert.PublicKey
-		if prev, seen := last[key]; !seen || t.Sub(prev) > advertTxGap {
-			counts[key]++
+		hk := p.Advert.PublicKey + "|" + p.MessageHash
+		if prev, seen := last[hk]; !seen || t.Sub(prev) > advertTxGap {
+			counts[p.Advert.PublicKey]++
 		}
-		last[key] = t
+		last[hk] = t
 	}
 	for _, c := range counts {
 		txTotal += c

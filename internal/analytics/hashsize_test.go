@@ -1,6 +1,9 @@
 package analytics
 
 import (
+	"crypto/ed25519"
+	"encoding/binary"
+	"encoding/hex"
 	"path/filepath"
 	"testing"
 	"time"
@@ -195,4 +198,60 @@ func TestConsensusHashSizesIgnoresZeroHop(t *testing.T) {
 	if got := consensus[pubkey]; got != 3 {
 		t.Fatalf("consensus hash size = %d, want 3 (zero-hop size-1 adverts must be ignored)", got)
 	}
+}
+
+// TestConsensusHashSizesRapidAdverts reproduces KOD-P1 (2026-12-26): a new node's
+// first flood advert went out at 1-byte, the owner switched it to 3-byte, then
+// sent six more flood adverts within five minutes. Each advert is its own
+// transmission (its own message hash), so the vote is 6-1 for size 3. Grouping
+// by time alone made all seven one transmission, one vote, and no verdict.
+func TestConsensusHashSizesRapidAdverts(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "hsr.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	base := time.Now().UTC().Add(-time.Hour)
+	var pubkey string
+	for i := 0; i < 7; i++ {
+		pathLen := byte(0x80)
+		if i == 0 {
+			pathLen = 0x00
+		}
+		p, raw := signedFloodAdvertTS(t, 1_790_000_000+uint32(i*40), pathLen)
+		pubkey = p.Advert.PublicKey
+		for c := 0; c < 4; c++ {
+			if err := st.Record(store.Observation{Packet: p, RawHex: raw, ObserverID: "obs" + string(rune('a'+c)),
+				ReceivedAt: base.Add(time.Duration(i*40+c*5) * time.Second)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	consensus, err := ConsensusHashSizes(st, base.Add(-time.Minute).Format(time.RFC3339Nano))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := consensus[pubkey]; got != 3 {
+		t.Fatalf("consensus hash size = %d, want 3", got)
+	}
+}
+
+// signedFloodAdvertTS builds a signature-valid flood advert stamped ts with the
+// given path-length byte (0x00 = 1-byte hashes, 0x80 = 3-byte, no hops).
+func signedFloodAdvertTS(t *testing.T, ts uint32, pathLen byte) (*meshcore.Packet, string) {
+	t.Helper()
+	priv := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	pub := priv.Public().(ed25519.PublicKey)
+	appData := append([]byte{0x82}, []byte("HS-TEST")...)
+	tsb := make([]byte, 4)
+	binary.LittleEndian.PutUint32(tsb, ts)
+	sig := ed25519.Sign(priv, append(append(append([]byte{}, pub...), tsb...), appData...))
+	payload := append(append(append(append([]byte{}, pub...), tsb...), sig...), appData...)
+	raw := "11" + hex.EncodeToString([]byte{pathLen}) + hex.EncodeToString(payload)
+	p, err := meshcore.DecodeHex(raw)
+	if err != nil || p.Advert == nil || !p.Advert.SignatureValid {
+		t.Fatalf("build advert: %v", err)
+	}
+	return p, raw
 }

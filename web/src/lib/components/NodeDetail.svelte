@@ -207,11 +207,13 @@
 
 	// Score → label/colour, mirroring CoreScope's classification bands.
 	function trafficLabel(s: number) {
-		if (s >= 0.8) return { label: 'Critical', color: 'var(--color-signal)' };
-		if (s >= 0.6) return { label: 'Valuable', color: 'var(--color-signal)' };
-		if (s >= 0.3) return { label: 'Moderate', color: 'var(--color-amber)' };
-		if (s >= 0.1) return { label: 'Marginal', color: 'var(--color-amber)' };
-		return { label: 'Redundant', color: 'var(--color-fg-faint)' };
+		// How busy, not how important: on a flood mesh most well-placed repeaters
+		// relay most packets. Importance is the bridge score below.
+		if (s >= 0.5) return { label: 'Very busy', color: 'var(--color-signal)' };
+		if (s >= 0.2) return { label: 'Busy', color: 'var(--color-signal)' };
+		if (s >= 0.05) return { label: 'Some', color: 'var(--color-amber)' };
+		if (s > 0) return { label: 'Light', color: 'var(--color-amber)' };
+		return { label: 'None heard', color: 'var(--color-fg-faint)' };
 	}
 	function bridgeLabel(s: number) {
 		if (s >= 0.5) return { label: 'Critical bridge', color: 'var(--color-signal)' };
@@ -729,7 +731,7 @@
 						</div>
 							<div class="py-2">
 							<div class="mb-1 flex items-center justify-between">
-								<Tooltip text="Share of all relayed channel time (last 24 h) on packets this node relayed, from every observer's copy: a node is counted if any observer heard the packet come through it. Weighted by time-on-air, so a long packet counts for more than a short ack. Busy hilltop repeaters relay a large share; shares add up to well over 100% because each packet passes several repeaters."><span class="label normal-case">Traffic share</span></Tooltip>
+								<Tooltip text="Share of all relayed channel time (last 24 h) on packets this node relayed, from every observer's copy: a node is counted if any observer heard the packet come through it. Weighted by time-on-air, so a long packet counts for more than a short ack. Well-placed repeaters on a flood mesh relay most packets, so this says how busy a node is; how important it is to the mesh's shape is the bridge score below. Shares add up to well over 100% because each packet passes several repeaters."><span class="label normal-case">Traffic share</span></Tooltip>
 								<span class="font-mono text-xs" style="color:{tl.color}">{(detail.trafficShare * 100).toFixed(1)}% · {tl.label}</span>
 							</div>
 							<div class="bg-panel-2 h-1.5 w-full overflow-hidden rounded-full">

@@ -4,6 +4,7 @@
   role and cause. Shared by the desktop and mobile Overview.
 -->
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import { untrack } from 'svelte';
 	import Modal from './Modal.svelte';
 	import type { MeshHealth, HealthDevice } from '$lib/api';
@@ -26,6 +27,7 @@
 	const check = $derived(devices.filter((d) => d.band === 'amber'));
 	const unnamed = $derived(devices.some((d) => !d.named));
 	// Open the breakdown at first when there are no devices to list.
+	const factorExpert: Record<string, string> = { Airtime: EX.healthAirtimePenalty, 'Wasted airtime': EX.healthWasted, Devices: EX.healthDevices };
 	let why = $state(untrack(() => !health.devices?.length));
 </script>
 
@@ -37,7 +39,7 @@
 			{:else}
 				<span class="text-fg min-w-0 truncate font-600">{deviceLabel(d)}<span class="text-fg-faint font-400">{' · not named'}</span></span>
 			{/if}
-			<Tooltip text={healthTips.lastHeard} class="ml-auto shrink-0"><span class="text-fg-faint tnum text-xs">last heard {ago(d.lastSeen)} ago</span></Tooltip>
+			<Tooltip text={healthTips.lastHeard} expert={EX.healthLastHeard} class="ml-auto shrink-0"><span class="text-fg-faint tnum text-xs">last heard {ago(d.lastSeen)} ago</span></Tooltip>
 		</div>
 		{#each d.causes as c (c.code)}
 			<p class="text-fg-dim mt-1 text-sm leading-snug">{c.text}</p>
@@ -46,7 +48,7 @@
 {/snippet}
 
 {#snippet section(title: string, note: string, list: HealthDevice[], tip: string)}
-	<h3 class="text-fg text-sm font-600"><Tooltip text={tip}><span>{title} <span class="text-fg-faint tnum font-400">· {list.length}</span></span></Tooltip></h3>
+	<h3 class="text-fg text-sm font-600"><Tooltip text={tip} expert={tip === healthTips.red ? EX.healthRed : EX.healthAmber}><span>{title} <span class="text-fg-faint tnum font-400">· {list.length}</span></span></Tooltip></h3>
 	<p class="text-fg-faint text-xs">{note}</p>
 	<ul class="divide-line/60 divide-y">
 		{#each list as d, i (d.publicKey ?? `${title}-${i}`)}{@render row(d)}{/each}
@@ -58,7 +60,7 @@
 		<div class="min-w-0">
 			<div class="label">Mesh health</div>
 			<h2 class="font-display text-fg text-lg font-700">
-				<Tooltip text={healthTips.band}><span style="color:{bandColor(health.band)}">{health.label}</span></Tooltip> · <Tooltip text={healthTips.score}><span><span class="tnum">{health.score}</span><span class="text-fg-faint text-sm">{' out of 100'}</span></span></Tooltip>
+				<Tooltip text={healthTips.band} expert={EX.healthScore}><span style="color:{bandColor(health.band)}">{health.label}</span></Tooltip> · <Tooltip text={healthTips.score} expert={EX.healthScore}><span><span class="tnum">{health.score}</span><span class="text-fg-faint text-sm">{' out of 100'}</span></span></Tooltip>
 			</h2>
 		</div>
 		<button onclick={onclose} class="text-fg-faint hover:text-fg ml-auto p-1 text-xl leading-none" aria-label="Close">×</button>
@@ -89,9 +91,9 @@
 			<ul class="mt-2 space-y-1.5 text-xs">
 				{#each health.factors as f (f.label)}
 					<li class="flex gap-2">
-						<Tooltip text={healthTips.factor[f.label] ?? f.detail} class="w-28 shrink-0"><span class="text-fg font-600">{f.label}</span></Tooltip>
+						<Tooltip text={healthTips.factor[f.label] ?? f.detail} expert={factorExpert[f.label] ?? ''} class="w-28 shrink-0"><span class="text-fg font-600">{f.label}</span></Tooltip>
 						<span class="text-fg-dim flex-1">{f.detail}</span>
-						<Tooltip text={healthTips.points} class="shrink-0"><span class="tnum {f.points ? 'text-coral' : 'text-fg-faint'}">−{f.points}</span></Tooltip>
+						<Tooltip text={healthTips.points} expert={EX.healthPoints} class="shrink-0"><span class="tnum {f.points ? 'text-coral' : 'text-fg-faint'}">−{f.points}</span></Tooltip>
 					</li>
 				{/each}
 			</ul>

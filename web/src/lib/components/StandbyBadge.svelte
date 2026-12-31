@@ -9,6 +9,7 @@
   drop it in unconditionally.
 -->
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import type { Observer } from '$lib/api';
 	import { ago, fmtNum } from '$lib/format';
 	import Tooltip from '$lib/components/Tooltip.svelte';
@@ -23,7 +24,7 @@
 </script>
 
 {#if observer?.standbySince}
-	<Tooltip text={tip}>
+	<Tooltip expert={EX.standby} text={tip}>
 		<span
 			class="border-amber/50 bg-amber/10 text-amber inline-flex shrink-0 items-center gap-1 rounded-[var(--radius)] border px-1.5 py-0.5 font-mono text-[0.6rem] font-600 tracking-wide uppercase"
 		>

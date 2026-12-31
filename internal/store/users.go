@@ -43,6 +43,9 @@ type User struct {
 	// radio SOSMonitorName (kept while off). Off unless the user turns it on.
 	SOSMonitor     bool   `json:"sosMonitor"`
 	SOSMonitorName string `json:"sosMonitorName"`
+	// ExpertTips adds a "behind the scenes" section to tooltips site-wide (how
+	// each figure is computed). A registered-user feature; off by default.
+	ExpertTips bool `json:"expertTips"`
 }
 
 // Session is a server-side login session keyed by the SHA-256 of the cookie
@@ -107,7 +110,7 @@ func (s *Store) GetUserByEmail(email string) (User, bool, error) {
 	return s.scanUser(s.db.QueryRow(`
 		SELECT id, email, password_hash, COALESCE(display_name,''), is_admin, can_claim,
 		       blocked, protected, created_at, COALESCE(last_login,''), email_verified, sos_alerts, sos_alert_tests,
-		       sos_alerts_at, sos_alert_tests_at, (sos_monitor = 1 AND sos_monitor_channel = '`+SOSChannel+`'), sos_monitor_name
+		       sos_alerts_at, sos_alert_tests_at, (sos_monitor = 1 AND sos_monitor_channel = '`+SOSChannel+`'), sos_monitor_name, expert_tips
 		FROM users WHERE email = ?`, email))
 }
 
@@ -116,7 +119,7 @@ func (s *Store) GetUserByID(id int64) (User, bool, error) {
 	return s.scanUser(s.db.QueryRow(`
 		SELECT id, email, password_hash, COALESCE(display_name,''), is_admin, can_claim,
 		       blocked, protected, created_at, COALESCE(last_login,''), email_verified, sos_alerts, sos_alert_tests,
-		       sos_alerts_at, sos_alert_tests_at, (sos_monitor = 1 AND sos_monitor_channel = '`+SOSChannel+`'), sos_monitor_name
+		       sos_alerts_at, sos_alert_tests_at, (sos_monitor = 1 AND sos_monitor_channel = '`+SOSChannel+`'), sos_monitor_name, expert_tips
 		FROM users WHERE id = ?`, id))
 }
 
@@ -124,7 +127,7 @@ func (s *Store) scanUser(row *sql.Row) (User, bool, error) {
 	var u User
 	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.DisplayName, &u.IsAdmin,
 		&u.CanClaim, &u.Blocked, &u.IsOwner, &u.CreatedAt, &u.LastLogin, &u.EmailVerified, &u.SOSAlerts, &u.SOSAlertTests,
-		&u.SOSAlertsAt, &u.SOSAlertTestsAt, &u.SOSMonitor, &u.SOSMonitorName)
+		&u.SOSAlertsAt, &u.SOSAlertTestsAt, &u.SOSMonitor, &u.SOSMonitorName, &u.ExpertTips)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, false, nil
 	}
@@ -167,7 +170,7 @@ func (s *Store) ListUsers() ([]User, error) {
 	rows, err := s.db.Query(`
 		SELECT id, email, password_hash, COALESCE(display_name,''), is_admin, can_claim,
 		       blocked, protected, created_at, COALESCE(last_login,''), email_verified, sos_alerts, sos_alert_tests,
-		       sos_alerts_at, sos_alert_tests_at, (sos_monitor = 1 AND sos_monitor_channel = '` + SOSChannel + `'), sos_monitor_name
+		       sos_alerts_at, sos_alert_tests_at, (sos_monitor = 1 AND sos_monitor_channel = '` + SOSChannel + `'), sos_monitor_name, expert_tips
 		FROM users ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
@@ -178,7 +181,7 @@ func (s *Store) ListUsers() ([]User, error) {
 		var u User
 		if err := rows.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.DisplayName, &u.IsAdmin,
 			&u.CanClaim, &u.Blocked, &u.IsOwner, &u.CreatedAt, &u.LastLogin, &u.EmailVerified, &u.SOSAlerts, &u.SOSAlertTests,
-			&u.SOSAlertsAt, &u.SOSAlertTestsAt, &u.SOSMonitor, &u.SOSMonitorName); err != nil {
+			&u.SOSAlertsAt, &u.SOSAlertTestsAt, &u.SOSMonitor, &u.SOSMonitorName, &u.ExpertTips); err != nil {
 			return nil, err
 		}
 		out = append(out, u)
@@ -502,4 +505,10 @@ func (s *Store) PruneSessions(before string) (int64, error) {
 // (used to map a duplicate email to ErrEmailTaken).
 func isUniqueViolation(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
+}
+
+// SetExpertTips turns an account's expert tooltips on or off.
+func (s *Store) SetExpertTips(id int64, on bool) error {
+	_, err := s.db.Exec(`UPDATE users SET expert_tips = ? WHERE id = ?`, boolInt(on), id)
+	return err
 }

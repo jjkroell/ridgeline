@@ -18,7 +18,7 @@ export const healthTips = {
 	red: 'Causing problems now: using up airtime the rest of the mesh needs. Each one costs 8 points, up to 40.',
 	amber: 'Worth checking: a problem that has stopped, or a milder one still going. Each one costs 3 points, up to 12.',
 	unnamed: 'Listed by type only on the public meter until an admin has checked the device and named it.',
-	lastHeard: 'When Ridgeline last heard this device at all.',
+	lastHeard: 'When Ridgeline last heard the traffic that put this device on the list.',
 	perHour: 'Extra transmissions from this device in the last hour.',
 	channelPct: 'Share of an hour of channel time those extra transmissions cost, where they were heard most.',
 	factor: {

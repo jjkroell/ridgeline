@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import { onMount, untrack } from 'svelte';
 	import maplibregl from 'maplibre-gl';
 	// Needed for marker/control styling when this component is reached directly
@@ -591,11 +592,11 @@
 						<span class="flex items-center gap-1.5 normal-case">
 							<span class="font-mono text-fg-faint">{hashId.bytes}-byte</span>
 							{#if node?.hashSizeSource === 'manual'}
-								<Tooltip text="The owner set this hash-ID length manually. It overrides auto-detection until the detected value agrees, then reverts to auto.">
+								<Tooltip expert={EX.hashManual} text="The owner set this hash-ID length manually. It overrides auto-detection until the detected value agrees, then reverts to auto.">
 									<span class="text-signal bg-signal/10 rounded-[var(--radius)] px-1.5 py-0.5 text-[0.62rem] font-600">Owner-set</span>
 								</Tooltip>
 							{:else}
-								<Tooltip text="Learned from a majority vote of this node's flood adverts over the last 7 days.">
+								<Tooltip expert={EX.hashConsensus} text="Learned from a majority vote of this node's flood adverts over the last 7 days.">
 									<span class="text-fg-faint bg-panel-2/60 rounded-[var(--radius)] px-1.5 py-0.5 text-[0.62rem]">Auto-detected</span>
 								</Tooltip>
 							{/if}
@@ -612,13 +613,13 @@
 							     A sender emitting a narrower path exposes it at that narrower width,
 							     where it may well collide — 96 of 197 routing nodes are unique at
 							     their own width and ambiguous in a 1-byte path. -->
-							<Tooltip
+							<Tooltip expert={EX.hashUnique}
 								text="Unique at {hashId.bytes} byte{hashId.bytes > 1 ? 's' : ''} — no other routing node shares this prefix. A sender using a narrower path exposes this node at that width instead, where it may not be unique."
 							>
 								<span class="font-mono text-signal bg-signal/10 rounded-[var(--radius)] px-1.5 py-0.5 text-[0.62rem]">unique at {hashId.bytes} byte{hashId.bytes > 1 ? 's' : ''}</span>
 							</Tooltip>
 						{:else}
-							<Tooltip
+							<Tooltip expert={EX.hashShared}
 								text="{hashId.shared} other routing node{hashId.shared > 1 ? 's' : ''} share this hash ID at {hashId.bytes} byte{hashId.bytes > 1 ? 's' : ''} — whatever width their own adverts use. Open the Identity page to compare them."
 							>
 								<a
@@ -673,7 +674,7 @@
 								<!-- Nothing on this side can hear the far segment, so this value
 								     was typed in rather than measured. Saying so next to the
 								     number keeps the row from reading like a reading. -->
-								<Tooltip
+								<Tooltip expert={EX.farSideDeclared}
 									text="Declared by the operator for the far side of the bridge — no receiver on this side can measure it."
 									><span class="label !text-violet/70 normal-case">declared</span></Tooltip
 								>
@@ -697,7 +698,7 @@
 					</div>
 					<div class="flex h-12 items-end gap-1">
 						{#each detail.activity as count, i (i)}
-							<Tooltip
+							<Tooltip expert={EX.activityBar}
 								text="{count} advert{count === 1 ? '' : 's'} · {detail.windowHours - 1 - i === 0 ? 'this hour' : `${detail.windowHours - 1 - i}h ago`}"
 								class="h-full min-w-0 flex-1 items-end"
 							>
@@ -731,7 +732,7 @@
 						</div>
 							<div class="py-2">
 							<div class="mb-1 flex items-center justify-between">
-								<Tooltip text="Share of all relayed channel time (last 24 h) on packets this node relayed, from every observer's copy: a node is counted if any observer heard the packet come through it. Weighted by time-on-air, so a long packet counts for more than a short ack. Well-placed repeaters on a flood mesh relay most packets, so this says how busy a node is; how important it is to the mesh's shape is the bridge score below. Shares add up to well over 100% because each packet passes several repeaters."><span class="label normal-case">Traffic share</span></Tooltip>
+								<Tooltip expert={EX.trafficShare} text="Share of all relayed channel time (last 24 h) on packets this node relayed, from every observer's copy: a node is counted if any observer heard the packet come through it. Weighted by time-on-air, so a long packet counts for more than a short ack. Well-placed repeaters on a flood mesh relay most packets, so this says how busy a node is; how important it is to the mesh's shape is the bridge score below. Shares add up to well over 100% because each packet passes several repeaters."><span class="label normal-case">Traffic share</span></Tooltip>
 								<span class="font-mono text-xs" style="color:{tl.color}">{(detail.trafficShare * 100).toFixed(1)}% · {tl.label}</span>
 							</div>
 							<div class="bg-panel-2 h-1.5 w-full overflow-hidden rounded-full">
@@ -743,7 +744,7 @@
 						</div>
 							<div class="py-2">
 							<div class="mb-1 flex items-center justify-between">
-								<Tooltip text="How often this node sits on the shortest route between other nodes (betweenness centrality), relative to the most central node (100%). Built from every observer's copy over the last 24 h, counting only links heard on 3 or more packets."><span class="label normal-case">Bridge score</span></Tooltip>
+								<Tooltip expert={EX.bridgeScore} text="How often this node sits on the shortest route between other nodes (betweenness centrality), relative to the most central node (100%). Built from every observer's copy over the last 24 h, counting only links heard on 3 or more packets."><span class="label normal-case">Bridge score</span></Tooltip>
 								<span class="font-mono text-xs" style="color:{bl.color}">{(detail.bridge * 100).toFixed(1)}% · {bl.label}</span>
 							</div>
 							<div class="bg-panel-2 h-1.5 w-full overflow-hidden rounded-full">
@@ -837,7 +838,7 @@
 								<span class="font-mono text-fg-faint w-32 shrink-0 whitespace-nowrap text-right text-xs tnum @max-[22rem]:w-auto">
 									{#if o.discover}
 										{@const adv = o.count - o.discover}
-										<Tooltip text="{adv} advert{adv === 1 ? '' : 's'} + {o.discover} node-discover repl{o.discover === 1 ? 'y' : 'ies'} heard directly">
+										<Tooltip expert={EX.directHeard} text="{adv} advert{adv === 1 ? '' : 's'} + {o.discover} node-discover repl{o.discover === 1 ? 'y' : 'ies'} heard directly">
 											<span>{adv} adv · <span class="text-lime">{o.discover} disc</span></span>
 										</Tooltip>
 									{:else}
@@ -884,7 +885,7 @@
 								<span class="label shrink-0 rounded px-1.5 py-0.5 text-[0.56rem] {h.kind === 'advert' ? 'text-signal bg-signal/10' : 'text-sky bg-sky/10'}">{h.kind === 'advert' ? 'SENT' : 'RELAY'}</span>
 								<PayloadTag type={h.payloadType} />
 								<span class="font-mono text-fg-dim min-w-0 flex-1 truncate text-xs @max-[22rem]:order-last @max-[22rem]:basis-full">via {h.observerName ?? h.observerId ?? '—'}</span>
-								{#if h.kind === 'relay'}<Tooltip text="this node's position in the packet's path" class="shrink-0"><span class="font-mono text-fg-dim text-xs tnum">hop {h.hopIndex + 1}/{h.pathHops}</span></Tooltip>{/if}
+								{#if h.kind === 'relay'}<Tooltip expert={EX.pathPosition} text="this node's position in the packet's path" class="shrink-0"><span class="font-mono text-fg-dim text-xs tnum">hop {h.hopIndex + 1}/{h.pathHops}</span></Tooltip>{/if}
 								<span class="font-mono w-14 shrink-0 text-right text-xs tnum" style="color:{snrColor(h.snr)}">{fmtSnr(h.snr)} dB</span>
 								{#if pktMissing === rk}<span class="text-fg-faint shrink-0 text-[0.6rem]">no longer stored</span>{:else}<span class="text-fg-faint shrink-0 text-xs" aria-hidden="true">›</span>{/if}
 							</button>
@@ -901,7 +902,7 @@
 				<section class="panel">
 					<div class="border-line/70 flex items-center gap-2.5 border-b px-5 py-3">
 						<h3 data-caps class="font-display text-fg text-sm font-700 tracking-wide uppercase">RF neighbours</h3>
-						<Tooltip text="Nodes heard directly over the air, from the neighbour table a repeater publishes over MQTT (openHop and some firmware builds). Measured links — unlike Neighbors below, which are inferred from packet paths. SNR is how well the reporting repeater hears the other node.">
+						<Tooltip expert={EX.rfNeighbours} text="Nodes heard directly over the air, from the neighbour table a repeater publishes over MQTT (openHop and some firmware builds). Measured links — unlike Neighbors below, which are inferred from packet paths. SNR is how well the reporting repeater hears the other node.">
 							<span class="text-fg-faint cursor-help text-xs">ⓘ</span>
 						</Tooltip>
 						<span class="label ml-auto tnum">{rf.reported.length + rf.heardBy.length}</span>

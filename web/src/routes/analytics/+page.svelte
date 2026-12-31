@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import { scrub } from '$lib/scrub';
 	import ScrubReadout from '$lib/components/ScrubReadout.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -113,11 +114,11 @@
 	const k = $derived(data?.kpis);
 	const kpis = $derived([
 		{ label: 'Active Nodes', value: k ? fmtNum(k.activeNodes) : '—', accent: true },
-		{ label: 'Transmissions', value: k ? fmtNum(k.transmissions) : '—', hint: TIP.tx },
+		{ label: 'Transmissions', value: k ? fmtNum(k.transmissions) : '—', hint: TIP.tx, expert: EX.tx },
 		{ label: 'Observations', value: k ? fmtNum(k.observations) : '—' },
-		{ label: 'Avg Link Score', value: score(k?.avgLinkScore), accent: true, hint: TIP.link },
-		{ label: 'Flood Redundancy', value: k?.floodRedundancy ? `×${k.floodRedundancy.toFixed(1)}` : '—', hint: 'Average observers hearing each transmission.' },
-		{ label: 'Channel Util', value: pct(k?.channelUtilPct), accent: true, hint: 'Share of the window the channel was busy, as heard by a typical observer (median across observers). Every copy it receives counts — the original and each repeater\'s rebroadcast.' }
+		{ label: 'Avg Link Score', value: score(k?.avgLinkScore), accent: true, hint: TIP.link, expert: EX.link },
+		{ label: 'Flood Redundancy', value: k?.floodRedundancy ? `×${k.floodRedundancy.toFixed(1)}` : '—', hint: 'Average observers hearing each transmission.', expert: EX.floodRedundancy },
+		{ label: 'Channel Util', value: pct(k?.channelUtilPct), accent: true, hint: 'Share of the window the channel was busy, as heard by a typical observer (median across observers). Every copy it receives counts — the original and each repeater\'s rebroadcast.', expert: EX.channelUtil }
 	]);
 
 	const maxUtil = $derived(Math.max(0.0001, ...(data?.airtime ?? []).map((b) => b.utilPct)));
@@ -336,7 +337,7 @@
 >
 	<div class="flex items-center gap-3">
 		{#if data}
-			<Tooltip text="Mesh load from channel utilisation (typical observer): Quiet under 2%, Normal under 6%, Busy under 12%, Congested 12% and up">
+			<Tooltip expert={EX.loadTier} text="Mesh load from channel utilisation (typical observer): Quiet under 2%, Normal under 6%, Busy under 12%, Congested 12% and up">
 				<span
 					class="label rounded-full border px-2.5 py-1"
 					style="color:{tierColor(data.kpis.congestionTier)};border-color:{tierColor(data.kpis.congestionTier)}55"
@@ -371,10 +372,10 @@
 				<!-- Key: hover (or focus) an item for what that number means. The same
 				     four numbers appear in the readout when you hover a bar. -->
 				<div class="text-fg-dim mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-					<Tooltip text={TIP.util}><span class="flex cursor-help items-center gap-1.5"><span class="bg-signal/70 inline-block h-3 w-2.5 rounded-[2px]"></span>Utilisation % <span class="text-fg-faint">ⓘ</span></span></Tooltip>
-					<Tooltip text={TIP.link}><span class="flex cursor-help items-center gap-1.5"><span class="inline-block h-0.5 w-3.5" style="background:var(--color-lime)"></span>Link score <span class="text-fg-faint">ⓘ</span></span></Tooltip>
-					<Tooltip text={TIP.tx}><span class="flex cursor-help items-center gap-1.5">tx <span class="text-fg-faint">ⓘ</span></span></Tooltip>
-					<Tooltip text={TIP.relayed}><span class="flex cursor-help items-center gap-1.5">Relayed <span class="text-fg-faint">ⓘ</span></span></Tooltip>
+					<Tooltip expert={EX.util} text={TIP.util}><span class="flex cursor-help items-center gap-1.5"><span class="bg-signal/70 inline-block h-3 w-2.5 rounded-[2px]"></span>Utilisation % <span class="text-fg-faint">ⓘ</span></span></Tooltip>
+					<Tooltip expert={EX.link} text={TIP.link}><span class="flex cursor-help items-center gap-1.5"><span class="inline-block h-0.5 w-3.5" style="background:var(--color-lime)"></span>Link score <span class="text-fg-faint">ⓘ</span></span></Tooltip>
+					<Tooltip expert={EX.tx} text={TIP.tx}><span class="flex cursor-help items-center gap-1.5">tx <span class="text-fg-faint">ⓘ</span></span></Tooltip>
+					<Tooltip expert={EX.relayed} text={TIP.relayed}><span class="flex cursor-help items-center gap-1.5">Relayed <span class="text-fg-faint">ⓘ</span></span></Tooltip>
 					<span class="text-fg-faint ml-auto hidden sm:inline">Hover a bar for its numbers</span>
 				</div>
 				{#if data.airtime.length === 0}
@@ -482,7 +483,7 @@
 								<div class="bg-line/40 h-1.5 overflow-hidden rounded-[var(--radius)]">
 									<div class="h-full rounded-[var(--radius)]" style="width:{(r.relayed / maxRelay) * 100}%;background:{roleColor(r.role)}"></div>
 								</div>
-								<Tooltip text="estimated channel airtime this relay contributed" class="block">
+								<Tooltip expert={EX.relayAirtime} text="estimated channel airtime this relay contributed" class="block">
 									<div class="bg-line/40 h-1 overflow-hidden rounded-[var(--radius)]">
 										<div class="bg-amber/70 h-full rounded-[var(--radius)]" style="width:{(r.airtimeMs / maxRelayAir) * 100}%"></div>
 									</div>
@@ -586,13 +587,13 @@
 								<div class="text-fg truncate text-sm font-medium">{o.name ?? o.id}</div>
 								{#if o.region}<div class="font-mono text-fg-faint mt-0.5 text-[0.62rem]">{o.region}</div>{/if}
 							</div>
-							<Tooltip text="distinct nodes whose adverts reached it">
+							<Tooltip expert={EX.distinctReached} text="distinct nodes whose adverts reached it">
 								<span class="font-mono tnum text-fg-dim w-16 text-right text-xs">{fmtNum(o.distinctNodes)} <span class="text-fg-faint">nodes</span></span>
 							</Tooltip>
-							<Tooltip text="nodes heard directly (zero-hop RF neighbours)">
+							<Tooltip expert={EX.zeroHop} text="nodes heard directly (zero-hop RF neighbours)">
 								<span class="font-mono tnum text-lime w-16 text-right text-xs">{fmtNum(o.directNodes)} <span class="text-fg-faint">direct</span></span>
 							</Tooltip>
-							<Tooltip text="median receive-time deviation from consensus on shared packets — large = drifting clock">
+							<Tooltip expert={EX.clockSkew} text="median receive-time deviation from consensus on shared packets — large = drifting clock">
 								<span class="font-mono tnum w-16 text-right text-xs" style="color:{skewColor(o.clockSkewMs)}">{fmtSkew(o.clockSkewMs)}</span>
 							</Tooltip>
 							<span class="font-mono tnum text-fg-dim w-12 shrink-0 text-right text-sm">{fmtNum(o.observations)}</span>

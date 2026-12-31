@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import { serverNow } from '$lib/server-clock.svelte';
 	// Live map status capsule. At rest it shows how busy the mesh is right
 	// now (transmissions in the last minute) and who was heard last; tap it
@@ -112,7 +113,7 @@
 
 <div bind:this={pillEl} data-live-pill data-bar={bar ? '' : undefined} class="pointer-events-auto text-[0.72rem]" class:open>
 	{#if bar && !open}
-		<Tooltip text={TIP} below class="w-full">{@render pillButton()}</Tooltip>
+		<Tooltip expert={EX.livePill} text={TIP} below class="w-full">{@render pillButton()}</Tooltip>
 	{:else}
 		{@render pillButton()}
 	{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { onMount } from 'svelte';
 	import Seo from '$lib/components/Seo.svelte';
@@ -179,7 +180,7 @@
 			<span class="hidden md:block">Role</span>
 			<span class="hidden md:block">Location</span>
 			<span class="text-center">
-				<Tooltip text="Advert transmissions (re-flood and multi-observer copies of one advert collapsed)"
+				<Tooltip expert={EX.advertTx} text="Advert transmissions (re-flood and multi-observer copies of one advert collapsed)"
 					>Adverts</Tooltip
 				>
 			</span>
@@ -223,10 +224,10 @@
 					>
 						<div class="min-w-0">
 							<div class="flex items-center gap-1.5">
-								<Tooltip text={st.label} class="shrink-0"><span class="h-2 w-2 rounded-full" style="background:{st.color}"></span></Tooltip>
+								<Tooltip expert={EX.nodeStatus} text={st.label} class="shrink-0"><span class="h-2 w-2 rounded-full" style="background:{st.color}"></span></Tooltip>
 								<FavoriteStar pubkey={n.publicKey} size="sm" />
 								{#if n.gpsSuspect}
-									<Tooltip text={GPS_WARNING}>
+									<Tooltip expert={EX.gpsSuspect} text={GPS_WARNING}>
 										<svg viewBox="0 0 24 24" class="text-amber h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
 											<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
 											<path d="M12 9v4M12 17h.01" />

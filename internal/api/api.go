@@ -261,6 +261,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/account/email", s.requireUser(s.accountChangeEmail))
 	mux.HandleFunc("POST /api/account/delete", s.requireUser(s.accountDelete))
 	mux.HandleFunc("PUT /api/account/sos-alerts", s.requireUser(s.accountSOSAlerts))
+	mux.HandleFunc("PUT /api/account/expert-tips", s.requireUser(s.accountExpertTips))
 	mux.HandleFunc("PUT /api/account/sos-monitor", s.requireUser(s.accountSOSMonitor))
 
 	// Node ownership claims (authenticated; creating requires the can_claim gate).

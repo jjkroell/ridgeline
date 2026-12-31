@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	// A packet's relay path rendered as role-coloured chips. Each hop prefix is
 	// resolved to a located node (linking to its page) or shown as a dashed,
 	// unresolved chip. `showIds` displays the node's hash id instead of its name.
@@ -31,7 +32,7 @@
 				>
 			</Tooltip>
 		{:else}
-			<Tooltip text="no located node with this key prefix"
+			<Tooltip expert={EX.hopUnknown} text="no located node with this key prefix"
 				><span
 					class="border-line/60 font-mono text-fg-faint rounded-[var(--radius)] border border-dashed px-2 py-1 text-xs"
 					>{hop}</span

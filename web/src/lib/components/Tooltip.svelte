@@ -1,16 +1,24 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { auth } from '$lib/auth.svelte';
 
 	// `class` is applied to the wrapper so it can carry the layout classes of the
 	// element it replaces (widths, shrink-0, etc.) and not disturb flex rows.
 	// `below` opens the bubble under the anchor, for anchors near the top of
 	// the window (a page header) where above would run off screen.
+	// `expert` is the technical "behind the scenes" explanation, a registered-
+	// user feature: signed-in users with expert tooltips on see it under the
+	// general text; signed-out visitors see a line saying it is there for
+	// members; signed-in users with it off see nothing extra.
 	let {
 		text,
+		expert = '',
 		class: cls = '',
 		below = false,
 		children
-	}: { text: string; class?: string; below?: boolean; children: Snippet } = $props();
+	}: { text: string; expert?: string; class?: string; below?: boolean; children: Snippet } = $props();
+
+	const mode = $derived(!expert ? 'none' : auth.user ? (auth.user.expertTips ? 'show' : 'none') : auth.ready ? 'locked' : 'none');
 
 	let show = $state(false);
 	// The anchor's centre, unclamped — the edge clamp is applied at render, once
@@ -63,12 +71,20 @@
 		use:portal
 		bind:clientWidth={bubbleW}
 		bind:clientHeight={bubbleH}
-		class="border-line-bright bg-ink-2 text-fg-dim pointer-events-none fixed z-[100] max-w-[250px] rounded-[var(--radius)] border px-2.5 py-1.5 text-xs leading-snug shadow-xl"
+		class="border-line-bright bg-ink-2 text-fg-dim pointer-events-none fixed z-[100] {mode === 'show' ? 'max-w-[340px]' : 'max-w-[250px]'} rounded-[var(--radius)] border px-2.5 py-1.5 text-xs leading-snug shadow-xl"
 		style="left:{left}px;top:{under ? pos.bottom : pos.top}px;transform:translate(-50%,{under ? '9px' : 'calc(-100% - 9px)'});visibility:{bubbleW
 			? 'visible'
 			: 'hidden'}"
 	>
 		{text}
+		{#if mode === 'show'}
+			<span class="border-line/70 mt-1.5 block border-t pt-1.5">
+				<span class="text-signal block text-[0.62rem] font-600 tracking-wider uppercase">Behind the scenes</span>
+				<span class="text-fg-dim mt-0.5 block text-[0.7rem] leading-snug">{expert}</span>
+			</span>
+		{:else if mode === 'locked'}
+			<span class="text-fg-faint mt-1.5 block text-[0.65rem]">🔒 Sign in for the technical details behind this.</span>
+		{/if}
 		<span
 			class="bg-ink-2 border-line-bright absolute left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 {under
 				? 'bottom-full -mb-[5px] border-t border-l'

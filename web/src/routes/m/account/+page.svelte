@@ -83,7 +83,7 @@
 	// #sos-monitor (the #sos guide) open Account settings and scroll to the switch.
 	function openSOSAlerts() {
 		const id = location.hash.slice(1);
-		if (id !== 'sos-alerts' && id !== 'sos-monitor') return;
+		if (id !== 'sos-alerts' && id !== 'sos-monitor' && id !== 'expert-tips') return;
 		settingsOpen = true;
 		tick().then(() => document.getElementById(id)?.scrollIntoView({ block: 'center' }));
 	}

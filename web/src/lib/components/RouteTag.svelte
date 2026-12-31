@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import Tooltip from './Tooltip.svelte';
 
 	// The packet's routing mode. The distinction that matters operationally is
@@ -28,6 +29,13 @@
 		TransportDirect: 'Transport direct — addressed, carrying a region scope.'
 	};
 
+	const experts: Record<string, string> = {
+		Flood: EX.routeFlood,
+		TransportFlood: EX.routeTransportFlood,
+		Direct: EX.routeDirect,
+		TransportDirect: EX.routeTransportDirect
+	};
+
 	const color = $derived(colors[type] ?? 'var(--color-fg-faint)');
 	const label = $derived(abbr[type] ?? type);
 </script>
@@ -42,7 +50,7 @@
 {/snippet}
 
 {#if tip}
-	<Tooltip text={tips[type] ?? type}>{@render tag()}</Tooltip>
+	<Tooltip text={tips[type] ?? type} expert={experts[type] ?? ''}>{@render tag()}</Tooltip>
 {:else}
 	{@render tag()}
 {/if}

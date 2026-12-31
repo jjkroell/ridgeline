@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
 	import Seo from '$lib/components/Seo.svelte';
@@ -377,7 +378,7 @@
 							{:else}
 								<div class="flex flex-wrap gap-x-3 gap-y-1 text-xs">
 									{#each discoverableSources as s (s.id)}
-										<Tooltip text={s.help}><span class={s.color}>{s.label}</span></Tooltip>
+										<Tooltip text={s.help} expert={({ user: EX.channelShared, harvested: EX.channelMentioned, wordlist: EX.channelBruteForce } as Record<string, string>)[s.id] ?? ''}><span class={s.color}>{s.label}</span></Tooltip>
 									{/each}
 								</div>
 								<div class="flex flex-wrap gap-1.5">

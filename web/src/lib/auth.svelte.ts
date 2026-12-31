@@ -123,6 +123,11 @@ class Auth {
 		this.user = await account.setSOSAlertTests(this.csrf, tests);
 	}
 
+	/** Expert tooltips on or off (registered users only). */
+	async setExpertTips(enabled: boolean) {
+		this.user = await account.setExpertTips(this.csrf, enabled);
+	}
+
 	/** Go on or off the public #sos monitoring list, under name. */
 	async setSOSMonitor(enabled: boolean, name: string) {
 		this.user = await account.setSOSMonitor(this.csrf, enabled, name);

@@ -19,6 +19,8 @@
 		statLabel = '',
 		statTip = '',
 		statLabelTip = '',
+		statExpert = '',
+		statLabelExpert = '',
 		children
 	}: {
 		title: string;
@@ -33,6 +35,8 @@
 		/** Optional tooltips on the big number and the line under it. */
 		statTip?: string;
 		statLabelTip?: string;
+		statExpert?: string;
+		statLabelExpert?: string;
 		children: Snippet;
 	} = $props();
 
@@ -140,13 +144,13 @@
 			<!-- A small widget sits its number at the foot of the square, iOS-style. -->
 			<div class="px-4 {shape === 'small' ? 'mt-auto pb-4' : 'pt-1'}">
 				{#if statTip}
-					<Tooltip text={statTip}><div class="text-fg tnum text-[2.1rem] leading-none font-700 tracking-tight">{stat}</div></Tooltip>
+					<Tooltip text={statTip} expert={statExpert}><div class="text-fg tnum text-[2.1rem] leading-none font-700 tracking-tight">{stat}</div></Tooltip>
 				{:else}
 					<div class="text-fg tnum text-[2.1rem] leading-none font-700 tracking-tight">{stat}</div>
 				{/if}
 				{#if statLabel}
 					{#if statLabelTip}
-						<Tooltip text={statLabelTip} class="flex max-w-full min-w-0"><div class="text-fg-dim mt-1 min-w-0 text-xs {shape === 'small' ? 'line-clamp-2' : 'truncate'}">{statLabel}</div></Tooltip>
+						<Tooltip text={statLabelTip} expert={statLabelExpert} class="flex max-w-full min-w-0"><div class="text-fg-dim mt-1 min-w-0 text-xs {shape === 'small' ? 'line-clamp-2' : 'truncate'}">{statLabel}</div></Tooltip>
 					{:else}
 						<div class="text-fg-dim mt-1 text-xs {shape === 'small' ? 'line-clamp-2' : 'truncate'}">{statLabel}</div>
 					{/if}

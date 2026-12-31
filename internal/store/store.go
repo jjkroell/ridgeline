@@ -676,6 +676,8 @@ func Open(path string) (*Store, error) {
 	db.Exec(`ALTER TABLE users ADD COLUMN sos_monitor INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE users ADD COLUMN sos_monitor_name TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`ALTER TABLE users ADD COLUMN sos_monitor_at TEXT NOT NULL DEFAULT ''`)
+	// Expert tooltips (a registered-user feature), off until the user turns them on.
+	db.Exec(`ALTER TABLE users ADD COLUMN expert_tips INTEGER NOT NULL DEFAULT 0`)
 	// v0.24.88 moved the emergency channel from #sos to #mayday, with its own
 	// list; #sos is back, so the old #sos listings count again and the
 	// #mayday ones are dropped (Jesse, 2026-12-14).

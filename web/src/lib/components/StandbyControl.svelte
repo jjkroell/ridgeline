@@ -14,6 +14,7 @@
   standby badge and the rising discard count confirming it took effect.
 -->
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import { auth } from '$lib/auth.svelte';
 	import { confirmer } from '$lib/confirm.svelte';
 	import { admin, type Observer } from '$lib/api';
@@ -77,7 +78,7 @@
 
 {#if auth.isAdmin}
 	<div class={block ? 'mb-3' : 'contents'}>
-		<Tooltip
+		<Tooltip expert={EX.standby}
 			text={onStandby
 				? 'Resume ingest from this observer. Packets discarded while it was on standby are not recovered.'
 				: 'Keep this observer connected but discard every packet it reports, until you return it to service.'}

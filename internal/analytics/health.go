@@ -218,17 +218,18 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 		addCause(d, HealthCause{Code: "loop", Text: text})
 	}
 
-	// Adverts far too often.
+	// Adverts far too often, counting only those heard over the air: one that
+	// only its own sender reported cost the mesh nothing.
 	for pk, nd := range in.Details {
-		if nd == nil || len(nd.Activity) == 0 {
+		if nd == nil || len(nd.HeardActivity) == 0 {
 			continue
 		}
 		total, peak := 0, 0
-		for _, c := range nd.Activity {
+		for _, c := range nd.HeardActivity {
 			total += c
 			peak = max(peak, c)
 		}
-		lastHour := nd.Activity[len(nd.Activity)-1]
+		lastHour := nd.HeardActivity[len(nd.HeardActivity)-1]
 		band := ""
 		switch {
 		case total >= advertsRed6h || peak >= advertsRedHour:

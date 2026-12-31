@@ -9,7 +9,7 @@
 	// `expert` is the technical "behind the scenes" explanation, a registered-
 	// user feature: signed-in users with expert tooltips on see it under the
 	// general text; signed-out visitors see a line saying it is there for
-	// members; signed-in users with it off see nothing extra.
+	// members; signed-in users with it off see a faint line pointing to Account.
 	let {
 		text,
 		expert = '',
@@ -18,7 +18,7 @@
 		children
 	}: { text: string; expert?: string; class?: string; below?: boolean; children: Snippet } = $props();
 
-	const mode = $derived(!expert ? 'none' : auth.user ? (auth.user.expertTips ? 'show' : 'none') : auth.ready ? 'locked' : 'none');
+	const mode = $derived(!expert ? 'none' : auth.user ? (auth.user.expertTips ? 'show' : 'hint') : auth.ready ? 'locked' : 'none');
 
 	let show = $state(false);
 	// The anchor's centre, unclamped — the edge clamp is applied at render, once
@@ -82,6 +82,8 @@
 				<span class="text-signal block text-[0.62rem] font-600 tracking-wider uppercase">Behind the scenes</span>
 				<span class="text-fg-dim mt-0.5 block text-[0.7rem] leading-snug">{expert}</span>
 			</span>
+		{:else if mode === 'hint'}
+			<span class="text-fg-faint mt-1.5 block text-[0.65rem]">Expert details available: turn on in Account.</span>
 		{:else if mode === 'locked'}
 			<span class="text-fg-faint mt-1.5 block text-[0.65rem]">🔒 Sign in for the technical details behind this.</span>
 		{/if}

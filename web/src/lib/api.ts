@@ -1731,7 +1731,11 @@ export interface MeshHealth {
   score: number;
   band: 'green' | 'amber' | 'red' | '';
   label: string;
+  /** Median observer's busy channel time, averaged over utilAvgHours (what the score uses). */
   utilPct: number;
+  /** The same for the last hour alone. */
+  utilHourPct: number;
+  utilAvgHours: number;
   utilKnown: boolean;
   wastePct: number;
   factors: HealthFactor[];

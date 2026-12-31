@@ -729,7 +729,7 @@
 						</div>
 							<div class="py-2">
 							<div class="mb-1 flex items-center justify-between">
-								<Tooltip text="Share of relayed channel TIME that transited this node (24h window). Weighted by time-on-air, so a long advert counts for more than a short ack."><span class="label normal-case">Traffic share</span></Tooltip>
+								<Tooltip text="Share of all relayed channel time (last 24 h) on packets this node relayed, from every observer's copy: a node is counted if any observer heard the packet come through it. Weighted by time-on-air, so a long packet counts for more than a short ack. Busy hilltop repeaters relay a large share; shares add up to well over 100% because each packet passes several repeaters."><span class="label normal-case">Traffic share</span></Tooltip>
 								<span class="font-mono text-xs" style="color:{tl.color}">{(detail.trafficShare * 100).toFixed(1)}% · {tl.label}</span>
 							</div>
 							<div class="bg-panel-2 h-1.5 w-full overflow-hidden rounded-full">
@@ -741,7 +741,7 @@
 						</div>
 							<div class="py-2">
 							<div class="mb-1 flex items-center justify-between">
-								<Tooltip text="Betweenness centrality — how often this node sits on shortest paths (1.0 = most structurally critical)"><span class="label normal-case">Bridge score</span></Tooltip>
+								<Tooltip text="How often this node sits on the shortest route between other nodes (betweenness centrality), relative to the most central node (100%). Built from every observer's copy over the last 24 h, counting only links heard on 3 or more packets."><span class="label normal-case">Bridge score</span></Tooltip>
 								<span class="font-mono text-xs" style="color:{bl.color}">{(detail.bridge * 100).toFixed(1)}% · {bl.label}</span>
 							</div>
 							<div class="bg-panel-2 h-1.5 w-full overflow-hidden rounded-full">

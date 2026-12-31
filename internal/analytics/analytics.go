@@ -168,6 +168,10 @@ func (e *Engine) Liveness() map[string]LiveSignal {
 	return out
 }
 
+// bridgeMinLink: transmissions a neighbour link needs in the relay window to
+// count toward the bridge score (see build).
+const bridgeMinLink = 3
+
 // relayWindowHours is the lookback for relay activity / liveness. It's wider
 // than the advert window (which drives the cadence sparkline) so relay counts
 // like Count24h and lastRelayed reflect a full day, not just the advert window.
@@ -270,13 +274,22 @@ func build(raws []store.RawObservation, nodes []store.Node, windowHours int, adv
 		return a
 	}
 
-	// Representative path per transmission (first/newest observation wins).
+	// One record per transmission, built from EVERY received copy's path. A
+	// flood is heard by dozens of observers, each over its own path; a node
+	// relayed the transmission if any copy names it. Using one copy (the newest,
+	// until 2026-12-31) handed the credit to whichever observer reported last:
+	// a slow-reporting observer's path was "the" path for ~20% of packets
+	// while carrying ~5% of copies, so the repeaters beside it ranked as the
+	// busiest on the mesh and bridge scores swung with every observer change.
 	type txPath struct {
-		hops []string // resolved pubkeys (unique matches only)
-		// wide[i] reports that hops[i] was resolved from a hop ≥2 bytes wide —
-		// strong enough to say THIS node relayed (see newPrefixResolver).
-		wide       []bool
-		receivedAt string
+		// hops: every resolved relay seen on any copy → whether some copy named
+		// it by a hop ≥2 bytes wide, strong enough to say THIS node relayed (see
+		// newPrefixResolver).
+		hops map[string]bool
+		// links: radio neighbour pairs (a<b), from hops adjacent on some copy's
+		// path with both ends resolved.
+		links      map[[2]string]bool
+		receivedAt string // newest copy
 		advert     bool
 		// lengthBytes is the on-air PHY payload length, used to weight traffic
 		// share by time-on-air rather than counting every packet as one.
@@ -295,21 +308,31 @@ func build(raws []store.RawObservation, nodes []store.Node, windowHours int, adv
 		}
 		hash := pkt.MessageHash
 
-		// Per-transmission representative path (newest seen, since rows are DESC).
-		if _, ok := txPaths[hash]; !ok {
-			resolved := make([]string, 0, len(pkt.RelayPath()))
-			var wide []bool
-			for _, hop := range pkt.RelayPath() {
-				if pk := resolve(hop); pk != "" {
-					resolved = append(resolved, pk)
-					wide = append(wide, len(hop)/2 >= 2)
-				}
-			}
-			txPaths[hash] = &txPath{
-				hops: resolved, wide: wide, receivedAt: ro.ReceivedAt, advert: pkt.Advert != nil,
+		// Fold this copy's path into its transmission (rows are newest first).
+		tp := txPaths[hash]
+		if tp == nil {
+			tp = &txPath{
+				hops: map[string]bool{}, links: map[[2]string]bool{},
+				receivedAt: ro.ReceivedAt, advert: pkt.Advert != nil,
 				lengthBytes:   len(ro.RawHex) / 2,
 				unscopedFlood: pkt.RouteType == meshcore.RouteFlood,
 			}
+			txPaths[hash] = tp
+		}
+		prev := ""
+		for _, hop := range pkt.RelayPath() {
+			pk := resolve(hop)
+			if pk != "" {
+				tp.hops[pk] = tp.hops[pk] || len(hop)/2 >= 2
+				if prev != "" && prev != pk {
+					a, b := prev, pk
+					if b < a {
+						a, b = b, a
+					}
+					tp.links[[2]string{a, b}] = true
+				}
+			}
+			prev = pk // an unresolved hop breaks the chain: its neighbours were not adjacent
 		}
 
 		// Advert attribution → the advertising node's own stats. Bounded to the
@@ -404,18 +427,12 @@ func build(raws []store.RawObservation, nodes []store.Node, windowHours int, adv
 		// transmission, so a node can never exceed a 100% share.
 		air := Airtime(tp.lengthBytes, radio)
 		totalRelayAirMs += air
-		seenHop := make(map[string]bool, len(tp.hops))
-		for _, pk := range tp.hops {
-			if !seenHop[pk] {
-				seenHop[pk] = true
-				relayAirMs[pk] += air
-				if tp.unscopedFlood {
-					unscopedRelay[pk]++
-				}
-			}
-		}
 		t := parseTime(tp.receivedAt)
-		for i, pk := range tp.hops {
+		for pk, wide := range tp.hops {
+			relayAirMs[pk] += air
+			if tp.unscopedFlood {
+				unscopedRelay[pk]++
+			}
 			relayCount[pk]++
 			// lastRelayed drives the node's Online/Idle status, so it takes only
 			// ≥2-byte evidence: a 1-byte hop that matches one KNOWN node may
@@ -423,7 +440,7 @@ func build(raws []store.RawObservation, nodes []store.Node, windowHours int, adv
 			// space is ~97% saturated), and would keep a dead repeater "online"
 			// off other nodes' traffic. The counts below stay at every width —
 			// there a wrong credit is a small smear, not a false verdict.
-			if tp.wide[i] {
+			if wide {
 				if relayLast[pk] == "" || tp.receivedAt > relayLast[pk] {
 					relayLast[pk] = tp.receivedAt
 				}
@@ -439,13 +456,28 @@ func build(raws []store.RawObservation, nodes []store.Node, windowHours int, adv
 					relay24h[pk]++
 				}
 			}
-			if i+1 < len(tp.hops) {
-				addEdge(pk, tp.hops[i+1])
-			}
+		}
+		for l := range tp.links {
+			addEdge(l[0], l[1])
 		}
 	}
 
-	bridge := betweenness(edges)
+	// Bridge score over links heard on at least bridgeMinLink transmissions in
+	// the window: with every copy's path in, a link seen once or twice is as
+	// likely a mis-resolved short hop as a real radio path, and one stray link
+	// can reroute the shortest paths that betweenness counts.
+	strong := map[string]map[string]int{}
+	for a, nbrs := range edges {
+		for b, c := range nbrs {
+			if c >= bridgeMinLink {
+				if strong[a] == nil {
+					strong[a] = map[string]int{}
+				}
+				strong[a][b] = c
+			}
+		}
+	}
+	bridge := betweenness(strong)
 
 	// Assemble per-node details for any node with advert or relay activity.
 	details := map[string]*NodeDetail{}

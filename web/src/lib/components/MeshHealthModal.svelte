@@ -9,6 +9,8 @@
 	import type { MeshHealth, HealthDevice } from '$lib/api';
 	import { ago } from '$lib/format';
 	import { bandColor, deviceLabel } from '$lib/mesh-health';
+	import { healthTips } from '$lib/mesh-health-tips';
+	import Tooltip from './Tooltip.svelte';
 
 	let {
 		health,
@@ -35,7 +37,7 @@
 			{:else}
 				<span class="text-fg min-w-0 truncate font-600">{deviceLabel(d)}<span class="text-fg-faint font-400">{' · not named'}</span></span>
 			{/if}
-			<span class="text-fg-faint tnum ml-auto shrink-0 text-xs">last heard {ago(d.lastSeen)} ago</span>
+			<Tooltip text={healthTips.lastHeard} class="ml-auto shrink-0"><span class="text-fg-faint tnum text-xs">last heard {ago(d.lastSeen)} ago</span></Tooltip>
 		</div>
 		{#each d.causes as c (c.code)}
 			<p class="text-fg-dim mt-1 text-sm leading-snug">{c.text}</p>
@@ -43,8 +45,8 @@
 	</li>
 {/snippet}
 
-{#snippet section(title: string, note: string, list: HealthDevice[])}
-	<h3 class="text-fg text-sm font-600">{title} <span class="text-fg-faint tnum font-400">· {list.length}</span></h3>
+{#snippet section(title: string, note: string, list: HealthDevice[], tip: string)}
+	<h3 class="text-fg text-sm font-600"><Tooltip text={tip}><span>{title} <span class="text-fg-faint tnum font-400">· {list.length}</span></span></Tooltip></h3>
 	<p class="text-fg-faint text-xs">{note}</p>
 	<ul class="divide-line/60 divide-y">
 		{#each list as d, i (d.publicKey ?? `${title}-${i}`)}{@render row(d)}{/each}
@@ -56,18 +58,18 @@
 		<div class="min-w-0">
 			<div class="label">Mesh health</div>
 			<h2 class="font-display text-fg text-lg font-700">
-				<span style="color:{bandColor(health.band)}">{health.label}</span> · <span class="tnum">{health.score}</span><span class="text-fg-faint text-sm">{' out of 100'}</span>
+				<Tooltip text={healthTips.band}><span style="color:{bandColor(health.band)}">{health.label}</span></Tooltip> · <Tooltip text={healthTips.score}><span><span class="tnum">{health.score}</span><span class="text-fg-faint text-sm">{' out of 100'}</span></span></Tooltip>
 			</h2>
 		</div>
 		<button onclick={onclose} class="text-fg-faint hover:text-fg ml-auto p-1 text-xl leading-none" aria-label="Close">×</button>
 	</div>
 	<div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
 		{#if now.length}
-			{@render section('Causing problems now', 'Using up airtime the rest of the mesh needs.', now)}
+			{@render section('Causing problems now', 'Using up airtime the rest of the mesh needs.', now, healthTips.red)}
 		{/if}
 		{#if check.length}
 			<div class={now.length ? 'mt-5' : ''}>
-				{@render section('Worth checking', 'Either a problem that has stopped, or a milder one still going.', check)}
+				{@render section('Worth checking', 'Either a problem that has stopped, or a milder one still going.', check, healthTips.amber)}
 			</div>
 		{/if}
 		{#if !now.length && !check.length}
@@ -87,9 +89,9 @@
 			<ul class="mt-2 space-y-1.5 text-xs">
 				{#each health.factors as f (f.label)}
 					<li class="flex gap-2">
-						<span class="text-fg w-28 shrink-0 font-600">{f.label}</span>
+						<Tooltip text={healthTips.factor[f.label] ?? f.detail} class="w-28 shrink-0"><span class="text-fg font-600">{f.label}</span></Tooltip>
 						<span class="text-fg-dim flex-1">{f.detail}</span>
-						<span class="tnum shrink-0 {f.points ? 'text-coral' : 'text-fg-faint'}">−{f.points}</span>
+						<Tooltip text={healthTips.points} class="shrink-0"><span class="tnum {f.points ? 'text-coral' : 'text-fg-faint'}">−{f.points}</span></Tooltip>
 					</li>
 				{/each}
 			</ul>

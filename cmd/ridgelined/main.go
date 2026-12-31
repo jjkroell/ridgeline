@@ -1084,6 +1084,9 @@ func runRepeatTracker(ctx context.Context, st *store.Store, t *analytics.RepeatT
 	}
 }
 
+// utilAvgWindow is how far back the mesh health score averages airtime.
+const utilAvgWindow = 3 * time.Hour
+
 // runMeshHealth re-scores the mesh health meter every minute from memory (the
 // repeat tracker and the analytics snapshot). Channel use needs one short scan
 // of the last hour, so it is refreshed every 5 minutes only. A send on kick
@@ -1091,6 +1094,8 @@ func runRepeatTracker(ctx context.Context, st *store.Store, t *analytics.RepeatT
 func runMeshHealth(ctx context.Context, st *store.Store, engine *analytics.Engine, repeats *analytics.RepeatTracker,
 	m *analytics.HealthMonitor, kick <-chan chan struct{}, log *slog.Logger) {
 	util, utilAt := -1.0, time.Time{}
+	// The score's airtime: the mean of the 5-minute samples over utilAvgWindow.
+	utilAvg := analytics.NewUtilAverager(utilAvgWindow)
 	lastBand := ""
 	eval := func() {
 		now := time.Now()
@@ -1105,7 +1110,12 @@ func runMeshHealth(ctx context.Context, st *store.Store, engine *analytics.Engin
 				log.Warn("mesh health: channel use", "err", err)
 			} else {
 				util, utilAt = ma.KPIs.ChannelUtilPct, now
+				utilAvg.Add(now, util)
 			}
+		}
+		avgPct, avgHours := utilAvg.Mean(now)
+		if avgHours == 0 {
+			avgPct, avgHours = util, 1
 		}
 		list, _, ready := repeats.Repeats()
 		details, ok := engine.Details()
@@ -1113,7 +1123,7 @@ func runMeshHealth(ctx context.Context, st *store.Store, engine *analytics.Engin
 			details = nil
 		}
 		h := analytics.EvaluateHealth(analytics.HealthInputs{Now: now, Repeats: list, RepeatsReady: ready,
-			Details: details, Nodes: nodes, UtilPct: util, Radio: analytics.DefaultRadio(), Fixed: st.HealthFixed(now),
+			Details: details, Nodes: nodes, UtilPct: avgPct, UtilHourPct: util, UtilAvgHours: avgHours, Radio: analytics.DefaultRadio(), Fixed: st.HealthFixed(now),
 			FloodRequests: repeats.FloodRequesters()})
 		m.Set(h)
 		if h.Ready && h.Band != lastBand {

@@ -53,7 +53,14 @@
 	});
 </script>
 
-<WidgetShell stat={ready ? data!.score : null} statLabel={ready ? headLabel : ''} title={m.title} icon={m.icon}>
+<WidgetShell
+	stat={ready ? data!.score : null}
+	statLabel={ready ? headLabel : ''}
+	statTip={healthTips.score}
+	statLabelTip={ready && data ? `${healthTips.band} ${data.utilKnown ? healthTips.airtime(data) : ''}` : ''}
+	title={m.title}
+	icon={m.icon}
+>
 	{#if !data}
 		<div class="text-fg-faint px-5 py-10 text-center text-sm">Loading…</div>
 	{:else if !ready}

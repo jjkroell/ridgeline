@@ -335,8 +335,7 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 		}
 		score -= p
 		h.Factors = append(h.Factors, HealthFactor{Label: "Airtime", Points: int(p + 0.5),
-			Detail: "The mesh was on the air " + fmt1(in.UtilPct) + "% of the time over the last " + utilSpan(in.UtilAvgHours) +
-				" (" + fmt1(in.UtilHourPct) + "% in the last hour), as heard by the median observer. Above about 10%, packets start colliding and getting lost."})
+			Detail: airtimeDetail(in.UtilPct, in.UtilHourPct, in.UtilAvgHours)})
 	} else {
 		h.Factors = append(h.Factors, HealthFactor{Label: "Airtime", Detail: "Not measured yet."})
 	}
@@ -434,11 +433,13 @@ func (e *Engine) Details() (map[string]*NodeDetail, bool) {
 	return out, !e.generatedAt.IsZero()
 }
 
-// utilSpan words the airtime averaging span: "3 hours", or "hour" until a
-// restart has gathered more than one hour of samples.
-func utilSpan(h float64) string {
-	if h <= 1.05 {
-		return "hour"
+// airtimeDetail words the airtime factor: the averaged figure the score uses,
+// plus the last hour alone once the average spans more than that hour.
+func airtimeDetail(avg, hour, hours float64) string {
+	tail := ", as heard by the median observer. Above about 10%, packets start colliding and getting lost."
+	if hours <= 1.05 {
+		return "The mesh was on the air " + fmt1(avg) + "% of the last hour" + tail
 	}
-	return fmt1(h) + " hours"
+	return "The mesh was on the air " + fmt1(avg) + "% of the time over the last " + fmt1(hours) + " hours (" +
+		fmt1(hour) + "% in the last hour)" + tail
 }

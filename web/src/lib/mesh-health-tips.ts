@@ -10,7 +10,7 @@ export const healthTips = {
 	score: 'A score out of 100 for how well the channel is coping: 100 minus points for busy airtime, airtime wasted by misbehaving devices, and the number of those devices. Worked out again every minute.',
 	band: 'Healthy is 75 or more, Strained 45 to 74, Unhealthy below 45.',
 	airtime: (h: MeshHealth) =>
-		`How much of the time the channel was busy, as heard by the median observer (half the observers heard more, half less), averaged over the last ${span(h)} so one busy hour doesn't swing the score. The last hour alone: ${h.utilHourPct.toFixed(1)}%. Above about 10%, packets start colliding.`,
+		`How much of the time the channel was busy, as heard by the median observer (half the observers heard more, half less), averaged over the last ${span(h)} so one busy hour doesn't swing the score.${h.utilAvgHours > 1.05 ? ` The last hour alone: ${h.utilHourPct.toFixed(1)}%.` : ''} Above about 10%, packets start colliding.`,
 	airtimeHour: 'The same busy-channel figure for the last hour only. The score uses the longer average beside it.',
 	wasted: 'Channel time the listed devices spent on extra transmissions in the last hour: repeated identical packets, advertising far too often, or flood requests on a timer.',
 	devices: 'Devices whose own behaviour costs the mesh airtime. Causing problems now (red): it is happening now. Worth checking (amber): it has stopped, or a milder problem is still going.',

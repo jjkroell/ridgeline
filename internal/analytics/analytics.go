@@ -93,6 +93,9 @@ type NodeDetail struct {
 	// Activity is per-hour advert-transmission counts over the window, oldest
 	// bucket first, newest last (length == WindowHours).
 	Activity []int `json:"activity"`
+	// HeardActivity is Activity counting only adverts some observer received
+	// over the air (see heardOnAir). The health meter judges by this one.
+	HeardActivity []int `json:"-"`
 	// ClockDriftSec is the node's median clock offset from the server in
 	// seconds — positive when the node runs ahead, negative when it lags.
 	// Derived from the timestamp each advert carries versus when that advert
@@ -499,6 +502,8 @@ func build(raws []store.RawObservation, nodes []store.Node, windowHours int, adv
 		d.RecentPackets = recent
 		d.AdvertIntervalSec = medianInterval(txTimes)
 		d.Activity = activityBuckets(txTimes, now, windowHours)
+		_, _, _, heardTimes := summarizeAdverts(heardOnAir(a.advs), today)
+		d.HeardActivity = activityBuckets(heardTimes, now, windowHours)
 		d.ClockDriftSec, d.ClockUnset = a.drift.drift()
 		d.ClockDriftSamples = a.drift.samples()
 		d.FirstHeard = a.first
@@ -667,6 +672,21 @@ func medianInterval(times []time.Time) *float64 {
 	}
 	med := medianFloat(diffs)
 	return &med
+}
+
+// heardOnAir keeps the advert copies an observer received by radio, which always
+// carry a (negative) signal strength. An observer that also transmits reports
+// its own sends without one, or as 0, and does so even when the send failed: on
+// 2026-12-31 an openHop node whose radio was offline reported 168 adverts in
+// three hours, none of which reached the air.
+func heardOnAir(advs []advObs) []advObs {
+	var out []advObs
+	for _, a := range advs {
+		if a.rssi != nil && *a.rssi < 0 {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // activityBuckets bins transmission times into windowHours one-hour buckets,

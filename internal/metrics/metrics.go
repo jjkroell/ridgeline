@@ -218,7 +218,8 @@ func (m *Source) write(o *out) {
 			if h.Ready {
 				o.put("ridgeline_mesh_health_score", "gauge", "Mesh health score (0-100).", "", float64(h.Score))
 				if h.UtilKnown {
-					o.put("ridgeline_mesh_channel_use_percent", "gauge", "Median observer's busy channel time over the last hour.", "", h.UtilPct)
+					o.put("ridgeline_mesh_channel_use_percent", "gauge", "Median observer's busy channel time over the last hour.", "", h.UtilHourPct)
+					o.put("ridgeline_mesh_channel_use_avg_percent", "gauge", "Median observer's busy channel time, averaged over the score's window (3 h).", "", h.UtilPct)
 				}
 				o.put("ridgeline_mesh_wasted_percent", "gauge", "Channel time the listed devices cost in the last hour.", "", h.WastePct)
 				o.put("ridgeline_mesh_devices", "gauge", "Devices listed by mesh health, by band.", L("band", "red"), float64(h.Red))

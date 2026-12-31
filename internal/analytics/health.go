@@ -116,10 +116,14 @@ type MeshHealth struct {
 	// Band: "green", "amber" or "red"; Label words it.
 	Band  string `json:"band"`
 	Label string `json:"label"`
-	// UtilPct is the median observer's busy channel time over the last hour;
-	// UtilKnown false when it could not be measured.
-	UtilPct   float64 `json:"utilPct"`
-	UtilKnown bool    `json:"utilKnown"`
+	// UtilPct is the median observer's busy channel time, averaged over the
+	// last UtilAvgHours (what the score uses: one busy hour must not swing it
+	// by 30 points); UtilHourPct is the same for the last hour alone. UtilKnown
+	// false when it could not be measured.
+	UtilPct      float64 `json:"utilPct"`
+	UtilHourPct  float64 `json:"utilHourPct"`
+	UtilAvgHours float64 `json:"utilAvgHours"`
+	UtilKnown    bool    `json:"utilKnown"`
 	// WastePct is channel time the listed devices cost in the last hour,
 	// summed (each where it is heard most).
 	WastePct float64        `json:"wastePct"`
@@ -138,9 +142,12 @@ type HealthInputs struct {
 	// Details is the analytics snapshot (6 h advert window), by public key.
 	Details map[string]*NodeDetail
 	Nodes   []store.Node
-	// UtilPct: median observer channel use over the last hour (-1 = unknown).
-	UtilPct float64
-	Radio   RadioParams
+	// UtilPct: median observer channel use, averaged over UtilAvgHours (-1 =
+	// unknown); UtilHourPct: the last hour alone, shown beside it.
+	UtilPct      float64
+	UtilHourPct  float64
+	UtilAvgHours float64
+	Radio        RadioParams
 	// Fixed: devices an admin marked fixed, and when. Trouble heard up to then
 	// no longer counts; anything after it lists the device again. A
 	// flood-request sender is keyed by its byte (two hex digits).
@@ -318,7 +325,7 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 	// The score.
 	score := 100.0
 	if in.UtilPct >= 0 {
-		h.UtilPct, h.UtilKnown = in.UtilPct, true
+		h.UtilPct, h.UtilHourPct, h.UtilAvgHours, h.UtilKnown = in.UtilPct, in.UtilHourPct, in.UtilAvgHours, true
 		p := 0.0
 		switch {
 		case in.UtilPct >= 12:
@@ -328,7 +335,8 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 		}
 		score -= p
 		h.Factors = append(h.Factors, HealthFactor{Label: "Airtime", Points: int(p + 0.5),
-			Detail: "The mesh was on the air " + fmt1(in.UtilPct) + "% of the last hour, as heard by the median observer. Above about 10%, packets start colliding and getting lost."})
+			Detail: "The mesh was on the air " + fmt1(in.UtilPct) + "% of the time over the last " + utilSpan(in.UtilAvgHours) +
+				" (" + fmt1(in.UtilHourPct) + "% in the last hour), as heard by the median observer. Above about 10%, packets start colliding and getting lost."})
 	} else {
 		h.Factors = append(h.Factors, HealthFactor{Label: "Airtime", Detail: "Not measured yet."})
 	}
@@ -424,4 +432,13 @@ func (e *Engine) Details() (map[string]*NodeDetail, bool) {
 		out[k] = v
 	}
 	return out, !e.generatedAt.IsZero()
+}
+
+// utilSpan words the airtime averaging span: "3 hours", or "hour" until a
+// restart has gathered more than one hour of samples.
+func utilSpan(h float64) string {
+	if h <= 1.05 {
+		return "hour"
+	}
+	return fmt1(h) + " hours"
 }

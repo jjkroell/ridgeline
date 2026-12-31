@@ -11,6 +11,8 @@
 	import { overview } from '$lib/overview.svelte';
 	import { meshHealth, type MeshHealth } from '$lib/api';
 	import { bandColor } from '$lib/mesh-health';
+	import { healthTips } from '$lib/mesh-health-tips';
+	import Tooltip from '$lib/components/Tooltip.svelte';
 	import { portal } from '$lib/portal';
 	import { theme } from '$lib/theme.svelte';
 
@@ -34,7 +36,8 @@
 	});
 
 	const ready = $derived(!!data?.ready);
-	const airLine = $derived(data?.utilKnown ? `The mesh was on the air ${data.utilPct.toFixed(1)}% of the last hour.` : '');
+	const airSpan = $derived(data && data.utilAvgHours > 1.05 ? `the last ${data.utilAvgHours.toFixed(1).replace(/\.0$/, '')} hours` : 'the last hour');
+	const airLine = $derived(data?.utilKnown ? `The mesh was on the air ${data.utilPct.toFixed(1)}% of ${airSpan}.` : '');
 	// On Harbour the shell's heading has room beside the score; put it there.
 	const headLabel = $derived(data ? (airLine ? `${data.label} · ${airLine}` : data.label) : '');
 	const total = $derived(data ? data.red + data.amber : 0);
@@ -58,20 +61,24 @@
 	{:else}
 		<!-- Side by side, so it fits a fixed-height Harbour widget as well as a card. -->
 		<div class="flex items-center gap-4 px-5 {theme.isApple ? 'py-1' : 'py-4'}">
-			<button onclick={() => (open = true)} class="w-[40%] max-w-[170px] shrink-0" aria-label="Mesh health details">
-				<HealthGauge score={data.score} />
-			</button>
+			<Tooltip text={healthTips.score} class="w-[40%] max-w-[170px] shrink-0">
+				<button onclick={() => (open = true)} class="w-full" aria-label="Mesh health details">
+					<HealthGauge score={data.score} />
+				</button>
+			</Tooltip>
 			<div class="min-w-0 flex-1 space-y-1.5 text-sm leading-snug">
 				{#if !theme.isApple}
 					<div>
-						<span class="font-display text-2xl font-700" style="color:{bandColor(data.band)}">{data.label}</span>
-						<span class="text-fg-faint tnum ml-1 text-xs">{data.score} out of 100</span>
+						<Tooltip text={healthTips.band}><span class="font-display text-2xl font-700" style="color:{bandColor(data.band)}">{data.label}</span></Tooltip>
+						<Tooltip text={healthTips.score}><span class="text-fg-faint tnum ml-1 text-xs">{data.score} out of 100</span></Tooltip>
 					</div>
 				{/if}
 				{#if data.utilKnown && !theme.isApple}
-					<p class="text-fg-dim">The mesh was on the air <span class="tnum text-fg">{data.utilPct.toFixed(1)}%</span> of the last hour.</p>
+					<p class="text-fg-dim">
+						<Tooltip text={healthTips.airtime(data)}><span>The mesh was on the air <span class="tnum text-fg">{data.utilPct.toFixed(1)}%</span> of {airSpan}.</span></Tooltip>
+					</p>
 				{/if}
-				<p class="text-fg-dim">{devicesLine}</p>
+				<p class="text-fg-dim"><Tooltip text={healthTips.devices}><span>{devicesLine}</span></Tooltip></p>
 				<button onclick={() => (open = true)} class="text-signal hover:underline text-xs font-600">
 					{total ? `See ${plural(total, 'the device', `the ${total} devices`)}` : 'How the score is worked out'} →
 				</button>

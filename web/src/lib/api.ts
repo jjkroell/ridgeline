@@ -908,6 +908,8 @@ export interface AuthUser {
   sosAlerts: boolean;
   /** …including #sos messages that say they're a test. */
   sosAlertTests: boolean;
+  /** Expert tooltips: a "behind the scenes" section on tooltips site-wide. */
+  expertTips?: boolean;
   /** When sosAlerts / sosAlertTests last changed (absent: never recorded). */
   sosAlertsAt?: string;
   sosAlertTestsAt?: string;
@@ -1008,6 +1010,9 @@ export const account = {
   /** Include #sos test messages in those emails; returns the updated account. */
   setSOSAlertTests: (csrf: string, tests: boolean) =>
     mutate<AuthUser>("/api/account/sos-alerts", "PUT", csrf, { tests }),
+  /** Expert tooltips on or off; returns the updated account. */
+  setExpertTips: (csrf: string, enabled: boolean) =>
+    mutate<AuthUser>("/api/account/expert-tips", "PUT", csrf, { enabled }),
   /** Go on or off the public #sos monitoring list; returns the updated account. */
   setSOSMonitor: (csrf: string, enabled: boolean, name: string) =>
     mutate<AuthUser>("/api/account/sos-monitor", "PUT", csrf, { enabled, name }),

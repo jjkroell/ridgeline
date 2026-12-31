@@ -33,6 +33,23 @@
 	// #sos alert emails (opt-in)
 	let sosBusy = $state(false);
 	let sosMsg = $state('');
+	let expertBusy = $state(false);
+	let expertMsg = $state('');
+	async function toggleExpert(e: Event) {
+		const box = e.currentTarget as HTMLInputElement;
+		expertBusy = true;
+		expertMsg = '';
+		try {
+			await auth.setExpertTips(box.checked);
+			expertMsg = box.checked ? 'On. Tooltips now include how each figure is worked out.' : 'Off.';
+		} catch (err) {
+			box.checked = !box.checked;
+			expertMsg = String((err as Error).message ?? err);
+		} finally {
+			expertBusy = false;
+		}
+	}
+
 	async function toggleSOS(e: Event) {
 		const box = e.currentTarget as HTMLInputElement;
 		sosBusy = true;
@@ -154,6 +171,28 @@
 		<p class="text-fg-faint mt-1.5 text-xs">Shown on your public notes and as the owner of nodes you claim.</p>
 		{#if dnMsg}<p class="text-signal mt-1.5 text-xs">{dnMsg}</p>{/if}
 	</form>
+
+	<!-- Expert tooltips (target of /account#expert-tips): a members' feature. -->
+	<div id="expert-tips" class="scroll-mt-20 {pad}">
+		<label class="flex cursor-pointer items-start gap-3" for="acct-expert">
+			<input
+				id="acct-expert"
+				type="checkbox"
+				checked={u?.expertTips ?? false}
+				disabled={expertBusy}
+				onchange={toggleExpert}
+				class="accent-signal mt-0.5 h-4 w-4 shrink-0"
+			/>
+			<span class="min-w-0">
+				<span class="text-fg block text-sm font-600">Expert tooltips</span>
+				<span class="text-fg-faint mt-0.5 block text-xs leading-relaxed">
+					Adds a “Behind the scenes” section to tooltips across Ridgeline: how each figure is worked out — the
+					formula, the time window, the thresholds and what can throw it off. The everyday explanation stays on top.
+				</span>
+			</span>
+		</label>
+		{#if expertMsg}<p class="text-signal mt-1.5 pl-7 text-xs">{expertMsg}</p>{/if}
+	</div>
 
 	<!-- #sos alert emails (target of /account#sos-alerts) and the monitoring
 	     list: only while an admin has the emergency integration switched on. -->

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { api, type Node } from '$lib/api';
@@ -363,7 +364,7 @@
 									>
 									<span class="shrink-0"><RoleBadge role={n.role} /></span>
 									{#if n.hashSize === 1 || n.hashSize === 2 || n.hashSize === 3}
-										<Tooltip
+										<Tooltip expert={EX.plannerOrigin}
 											text={n.hashSize === byteLen
 												? `This node originates ${byteLen}-byte paths itself — its operator can widen it with 'set path.hash.mode'.`
 												: `This node's own adverts use ${n.hashSize}-byte IDs. It appears here only because something else sent a ${byteLen}-byte packet through it.`}
@@ -378,7 +379,7 @@
 										</Tooltip>
 									{/if}
 									{#if !n.hasLocation}
-										<Tooltip text="No GPS location broadcast" class="shrink-0">
+										<Tooltip expert={EX.noGps} text="No GPS location broadcast" class="shrink-0">
 											<span
 												class="text-fg-faint border-line rounded-[var(--radius)] border px-1.5 py-0.5 text-[0.6rem] tracking-wide uppercase"
 												>no GPS</span

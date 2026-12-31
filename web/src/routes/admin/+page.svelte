@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import Seo from '$lib/components/Seo.svelte';
 	import { goto } from '$app/navigation';
 	import { auth } from '$lib/auth.svelte';
@@ -427,7 +428,7 @@
 						paths · {report.advertsScanned.toLocaleString()} adverts, over {report.windowHours.toFixed(0)}h</span
 					>
 					{#if report.unresolvedHops > 0}
-						<Tooltip
+						<Tooltip expert={EX.unresolvedHops}
 							text="Hops whose hash prefix matched no single node — ambiguous 1-byte hops are common. These count as unknown rather than being silently dropped, so a candidate resting mostly on them deserves less weight."
 						>
 							<span class="text-fg-faint font-mono text-xs tnum"
@@ -436,7 +437,7 @@
 						</Tooltip>
 					{/if}
 					{#if report.advertsRejected > 0}
-						<Tooltip
+						<Tooltip expert={EX.badSignatures}
 							text="Adverts whose Ed25519 signature didn't verify. A corrupt public key invents a node that never existed, so these are dropped before scoring — they used to surface as injector candidates."
 						>
 							<span class="text-amber font-mono text-xs tnum"
@@ -478,7 +479,7 @@
 											</Tooltip>
 										{/each}
 										{#if b.foreignThrough > 0}
-											<Tooltip text="foreign nodes with no alternative route — ≥95% of their traffic transits this node">
+											<Tooltip expert={EX.captiveShare} text="foreign nodes with no alternative route — ≥95% of their traffic transits this node">
 												<span class="label normal-case tnum text-coral">{b.captiveCount}/{b.foreignThrough} captive</span>
 											</Tooltip>
 										{/if}
@@ -486,27 +487,27 @@
 											<span class="label normal-case tnum text-fg-faint">{(b.captiveFraction * 100).toFixed(0)}% of foreign</span>
 										{/if}
 										{#if b.foreignKm > 5}
-											<Tooltip text="distance of the captive cluster from the mesh — a hint only, not used for ranking">
+											<Tooltip expert={EX.captiveDistance} text="distance of the captive cluster from the mesh — a hint only, not used for ranking">
 												<span class="label normal-case tnum text-fg-faint">{b.foreignKm.toFixed(0)} km</span>
 											</Tooltip>
 										{/if}
 										<!-- Physical behaviour, from all payload types. One next hop over many
 										     packets means the egress is a wire; several means it radiates. -->
 										{#if b.pathVolume > 0 && b.terminalShare === 0}
-											<Tooltip
+											<Tooltip expert={EX.neverLastHop}
 												text="No observer has ever received this relay's own transmission — it is never the last hop, across {b.pathVolume.toLocaleString()} packets. A relay transmitting on a frequency nobody monitors can't be, however much it carries. Corroborating evidence only; a relay simply out of everyone's range looks the same."
 											>
 												<span class="label normal-case tnum text-amber">never terminal</span>
 											</Tooltip>
 										{:else if b.pathVolume > 0}
-											<Tooltip text="Share of carried packets where an observer received this relay's own transmission.">
+											<Tooltip expert={EX.lastHopShare} text="Share of carried packets where an observer received this relay's own transmission.">
 												<span class="label normal-case tnum text-fg-faint"
 													>terminal {(b.terminalShare * 100).toFixed(0)}%</span
 												>
 											</Tooltip>
 										{/if}
 										{#if b.pathVolume > 0}
-											<Tooltip
+											<Tooltip expert={EX.nextHopDiversity}
 												text="Distinct nodes this relay was seen handing off to, across {b.pathVolume.toLocaleString()} packets. RF is broadcast, so the next hop varies — a typical relay here has ~13 at ~44%. Exactly one, over many packets, is the signature of a wired link rather than a radio."
 											>
 												<span
@@ -594,7 +595,7 @@
 									<a href="/nodes/{m.key}" class="text-fg hover:text-signal text-sm font-600">{m.name}</a>
 									<span class="font-mono text-fg-faint text-[0.62rem]">{m.key.slice(0, 12)}…</span>
 									{#if m.viaBridge}
-										<Tooltip
+										<Tooltip expert={EX.movedFarSide}
 											text="A bridge candidate carries this node's traffic since it went quiet — it moved to the far side rather than simply out of range."
 										>
 											<span class="bg-amber/15 text-amber rounded-full px-2 py-0.5 text-[0.62rem] font-600"

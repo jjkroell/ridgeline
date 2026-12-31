@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	// Mesh health meter, admin side: every device on it, named, and a switch to
 	// let each be named on the public meter. Until switched on, the public sees
 	// only "A repeater" and the cause. Shared by /admin and /m/admin.
@@ -123,10 +124,10 @@
 			<span class="text-fg-faint inline-block shrink-0 text-[0.7rem] transition-transform duration-150" style="transform: rotate({open ? 90 : 0}deg)">▶</span>
 			<h2 class="font-display text-fg font-700 tracking-wide {compact ? 'text-xs' : 'text-sm'}">MESH HEALTH</h2>
 			{#if data?.ready}
-				<Tooltip text="{healthTips.score} {healthTips.band}"><span class="label normal-case tnum whitespace-nowrap" style="color:{bandColor(data.band)}">{data.score} · {data.label}</span></Tooltip>
-				{#if data.red}<Tooltip text={healthTips.red}><span class="label normal-case text-coral tnum whitespace-nowrap">{data.red} red</span></Tooltip>{/if}
-				{#if data.amber}<Tooltip text={healthTips.amber}><span class="label normal-case text-amber tnum whitespace-nowrap">{data.amber} amber</span></Tooltip>{/if}
-				{#if unnamed}<Tooltip text={healthTips.unnamed}><span class="label normal-case text-fg-faint tnum whitespace-nowrap">{unnamed} not named</span></Tooltip>{/if}
+				<Tooltip text="{healthTips.score} {healthTips.band}" expert={EX.healthScore}><span class="label normal-case tnum whitespace-nowrap" style="color:{bandColor(data.band)}">{data.score} · {data.label}</span></Tooltip>
+				{#if data.red}<Tooltip text={healthTips.red} expert={EX.healthRed}><span class="label normal-case text-coral tnum whitespace-nowrap">{data.red} red</span></Tooltip>{/if}
+				{#if data.amber}<Tooltip text={healthTips.amber} expert={EX.healthAmber}><span class="label normal-case text-amber tnum whitespace-nowrap">{data.amber} amber</span></Tooltip>{/if}
+				{#if unnamed}<Tooltip text={healthTips.unnamed} expert={EX.healthUnnamed}><span class="label normal-case text-fg-faint tnum whitespace-nowrap">{unnamed} not named</span></Tooltip>{/if}
 			{/if}
 		</button>
 		{#if open}
@@ -158,7 +159,7 @@
 						{/if}
 						{#if d.role}<span class="text-[0.62rem]" style="color:{roleColor(d.role)}">{roleLabel(d.role)}</span>{/if}
 						{#if d.claimed}<span class="label normal-case text-fg-faint">claimed</span>{/if}
-						<Tooltip text={healthTips.lastHeard} class="ml-auto"><span class="label normal-case text-fg-faint tnum">last {ago(d.lastSeen)} ago</span></Tooltip>
+						<Tooltip text={healthTips.lastHeard} expert={EX.healthLastHeard} class="ml-auto"><span class="label normal-case text-fg-faint tnum">last {ago(d.lastSeen)} ago</span></Tooltip>
 					</div>
 					{#each d.causes as c (c.code)}
 						<div class="text-fg-dim mt-1 pl-5 text-xs">{c.text}</div>
@@ -173,7 +174,7 @@
 					{/if}
 					{#if d.perHour}
 						<div class="text-fg-faint mt-1 pl-5 text-xs tnum">
-							<Tooltip text={healthTips.perHour}><span>{d.sourceHash ? `${d.perHour} flood requests` : `${d.perHour} extra transmissions`} in the last hour</span></Tooltip> · <Tooltip text={healthTips.channelPct}><span>{d.channelPct.toFixed(2)}% of the airtime where it was heard</span></Tooltip>
+							<Tooltip text={healthTips.perHour} expert={EX.healthPerHour}><span>{d.sourceHash ? `${d.perHour} flood requests` : `${d.perHour} extra transmissions`} in the last hour</span></Tooltip> · <Tooltip text={healthTips.channelPct} expert={EX.healthChannelPct}><span>{d.channelPct.toFixed(2)}% of the airtime where it was heard</span></Tooltip>
 						</div>
 					{/if}
 					<div class="mt-1.5 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 pl-5">
@@ -232,7 +233,7 @@
 		{/if}
 		{#if data?.ready}
 			<div class="border-line/60 text-fg-faint border-t py-2.5 text-[0.68rem] {pad}">
-				{#each data.factors as f, i (f.label)}{i ? ' · ' : ''}<Tooltip text="{f.detail} {healthTips.factor[f.label] ?? ''}"><span>{f.label} −{f.points}</span></Tooltip>{/each}
+				{#each data.factors as f, i (f.label)}{i ? ' · ' : ''}<Tooltip text="{f.detail} {healthTips.factor[f.label] ?? ''}" expert={f.label === 'Airtime' ? EX.healthAirtimePenalty : f.label === 'Devices' ? EX.healthDevices : EX.healthWasted}><span>{f.label} −{f.points}</span></Tooltip>{/each}
 			</div>
 		{/if}
 	{/if}

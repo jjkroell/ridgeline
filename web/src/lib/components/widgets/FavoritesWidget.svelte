@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import WidgetShell from './WidgetShell.svelte';
 	import { overview } from '$lib/overview.svelte';
 	import { favorites } from '$lib/favorites.svelte';
@@ -31,7 +32,7 @@
 			{#each favNodes as n (n.publicKey)}
 				{@const st = nodeStatus(n)}
 				<a href="{base}/nodes/{n.publicKey}" class="panel-hover flex items-center gap-3 px-5 py-2.5">
-					<Tooltip text={st.label} class="shrink-0"><span class="h-2 w-2 rounded-full" style="background:{st.color}"></span></Tooltip>
+					<Tooltip expert={EX.nodeStatus} text={st.label} class="shrink-0"><span class="h-2 w-2 rounded-full" style="background:{st.color}"></span></Tooltip>
 					<div class="min-w-0 flex-1">
 						<div class="text-fg truncate text-sm font-medium">{n.name || shortKey(n.publicKey)}</div>
 						<div class="font-mono text-fg-faint mt-0.5 text-[0.68rem]">{st.label} · {ago(n.lastSeen)}</div>

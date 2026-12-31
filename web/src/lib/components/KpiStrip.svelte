@@ -10,6 +10,8 @@
 		accent?: boolean;
 		color?: string;
 		hint?: string;
+		/** Expert tooltip text (see Tooltip). */
+		expert?: string;
 	}
 	let { items }: { items: Kpi[] } = $props();
 </script>
@@ -24,7 +26,7 @@
 				<div class="label flex items-center gap-1">
 					{c.label}
 					{#if c.hint}
-						<Tooltip text={c.hint}><span class="text-fg-faint cursor-help text-[0.6rem]">ⓘ</span></Tooltip>
+						<Tooltip text={c.hint} expert={c.expert}><span class="text-fg-faint cursor-help text-[0.6rem]">ⓘ</span></Tooltip>
 					{/if}
 				</div>
 				<div

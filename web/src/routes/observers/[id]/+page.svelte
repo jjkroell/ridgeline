@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import Seo from '$lib/components/Seo.svelte';
 	import { onMount } from 'svelte';
@@ -138,10 +139,10 @@
 	const kpis = $derived([
 		{ label: 'Packets', value: data ? fmtNum(data.totalPackets) : '—', accent: true },
 		{ label: 'Packets / hr', value: data ? data.packetsPerHour.toFixed(1) : '—', accent: true },
-		{ label: 'Distinct nodes', value: data ? fmtNum(data.distinctNodes) : '—', hint: 'distinct nodes heard: adverts, plus repeaters answering node-discover' },
-		{ label: 'Direct (0-hop)', value: data ? fmtNum(data.directNodes) : '—', color: 'var(--color-lime)', hint: 'nodes heard directly (zero-hop advert or discover reply) — RF neighbours' },
+		{ label: 'Distinct nodes', value: data ? fmtNum(data.distinctNodes) : '—', hint: 'distinct nodes heard: adverts, plus repeaters answering node-discover', expert: EX.distinctReached },
+		{ label: 'Direct (0-hop)', value: data ? fmtNum(data.directNodes) : '—', color: 'var(--color-lime)', hint: 'nodes heard directly (zero-hop advert or discover reply) — RF neighbours', expert: EX.zeroHop },
 		{ label: 'Avg SNR', value: data?.avgSnr != null ? data.avgSnr.toFixed(1) + ' dB' : '—', color: snrColor(data?.avgSnr) },
-		{ label: 'Clock skew', value: fmtSkew(data?.clockSkewMs), color: skewColor(data?.clockSkewMs), hint: 'median receive-time deviation from consensus on shared packets — large = drifting clock' }
+		{ label: 'Clock skew', value: fmtSkew(data?.clockSkewMs), color: skewColor(data?.clockSkewMs), hint: 'median receive-time deviation from consensus on shared packets — large = drifting clock', expert: EX.clockSkew }
 	]);
 
 	// Device trends (from the telemetry time series).
@@ -184,7 +185,7 @@
 <PageHeader eyebrow="Listening Post" title={observer?.name ?? id}>
 	<div class="flex items-center gap-3">
 		{#if observer}
-			<Tooltip text={isReporting(observer) ? 'reporting' : 'silent'}>
+			<Tooltip expert={EX.reporting} text={isReporting(observer) ? 'reporting' : 'silent'}>
 				<span class="h-2 w-2 rounded-full" style="background:{isReporting(observer) ? 'var(--color-signal)' : 'var(--color-fg-faint)'}"></span>
 			</Tooltip>
 		{/if}
@@ -402,7 +403,7 @@
 							<span class="h-2 w-2 shrink-0 rounded-full" style="background:{roleColor(l.role)}"></span>
 							<span class="text-fg min-w-0 flex-1 truncate">{l.nodeName}</span>
 							<span class="label !text-[0.58rem]">{roleLabel(l.role)}</span>
-							<Tooltip text="times heard at zero hops in window" class="shrink-0">
+							<Tooltip expert={EX.zeroHop} text="times heard at zero hops in window" class="shrink-0">
 								<span class="font-mono text-fg-faint text-xs tnum">×{l.count}</span>
 							</Tooltip>
 						</a>

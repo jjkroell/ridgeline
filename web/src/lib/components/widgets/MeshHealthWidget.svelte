@@ -4,6 +4,7 @@
   causing trouble. "Details" opens the device list and the score breakdown.
 -->
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import { onMount } from 'svelte';
 	import WidgetShell from './WidgetShell.svelte';
 	import HealthGauge from '$lib/components/HealthGauge.svelte';
@@ -57,6 +58,8 @@
 	stat={ready ? data!.score : null}
 	statLabel={ready ? headLabel : ''}
 	statTip={healthTips.score}
+	statExpert={EX.healthScore}
+	statLabelExpert={EX.healthAirtime}
 	statLabelTip={ready && data ? `${healthTips.band} ${data.utilKnown ? healthTips.airtime(data) : ''}` : ''}
 	title={m.title}
 	icon={m.icon}
@@ -68,7 +71,7 @@
 	{:else}
 		<!-- Side by side, so it fits a fixed-height Harbour widget as well as a card. -->
 		<div class="flex items-center gap-4 px-5 {theme.isApple ? 'py-1' : 'py-4'}">
-			<Tooltip text={healthTips.score} class="w-[40%] max-w-[170px] shrink-0">
+			<Tooltip text={healthTips.score} expert={EX.healthScore} class="w-[40%] max-w-[170px] shrink-0">
 				<button onclick={() => (open = true)} class="w-full" aria-label="Mesh health details">
 					<HealthGauge score={data.score} />
 				</button>
@@ -76,16 +79,16 @@
 			<div class="min-w-0 flex-1 space-y-1.5 text-sm leading-snug">
 				{#if !theme.isApple}
 					<div>
-						<Tooltip text={healthTips.band}><span class="font-display text-2xl font-700" style="color:{bandColor(data.band)}">{data.label}</span></Tooltip>
-						<Tooltip text={healthTips.score}><span class="text-fg-faint tnum ml-1 text-xs">{data.score} out of 100</span></Tooltip>
+						<Tooltip text={healthTips.band} expert={EX.healthScore}><span class="font-display text-2xl font-700" style="color:{bandColor(data.band)}">{data.label}</span></Tooltip>
+						<Tooltip text={healthTips.score} expert={EX.healthScore}><span class="text-fg-faint tnum ml-1 text-xs">{data.score} out of 100</span></Tooltip>
 					</div>
 				{/if}
 				{#if data.utilKnown && !theme.isApple}
 					<p class="text-fg-dim">
-						<Tooltip text={healthTips.airtime(data)}><span>The mesh was on the air <span class="tnum text-fg">{data.utilPct.toFixed(1)}%</span> of {airSpan}.</span></Tooltip>
+						<Tooltip text={healthTips.airtime(data)} expert={EX.healthAirtime}><span>The mesh was on the air <span class="tnum text-fg">{data.utilPct.toFixed(1)}%</span> of {airSpan}.</span></Tooltip>
 					</p>
 				{/if}
-				<p class="text-fg-dim"><Tooltip text={healthTips.devices}><span>{devicesLine}</span></Tooltip></p>
+				<p class="text-fg-dim"><Tooltip text={healthTips.devices} expert={EX.healthDevices}><span>{devicesLine}</span></Tooltip></p>
 				<button onclick={() => (open = true)} class="text-signal hover:underline text-xs font-600">
 					{total ? `See ${plural(total, 'the device', `the ${total} devices`)}` : 'How the score is worked out'} →
 				</button>

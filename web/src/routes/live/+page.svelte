@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import { serverNow } from '$lib/server-clock.svelte';
 	import { onMount } from 'svelte';
 	import Seo from '$lib/components/Seo.svelte';
@@ -208,7 +209,7 @@
 		</button>
 	</Tooltip>
 	<TimeModeToggle />
-	<Tooltip text="Show only unscoped FLOOD packets — the ones a repeater set to flood.max.unscoped 0 should not forward">
+	<Tooltip expert={EX.unscopedFilter} text="Show only unscoped FLOOD packets — the ones a repeater set to flood.max.unscoped 0 should not forward">
 		<button
 			onclick={() => (unscopedOnly = !unscopedOnly)}
 			aria-pressed={unscopedOnly}

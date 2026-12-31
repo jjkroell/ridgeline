@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { EX } from '$lib/expert-tips';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { onMount } from 'svelte';
 	import Seo from '$lib/components/Seo.svelte';
@@ -100,7 +101,7 @@
 									     packets for the whole grace period without once reporting
 									     a radio config. Worth distinguishing — the fix is
 									     different and so is the conversation. -->
-									<Tooltip
+									<Tooltip expert={EX.noRadioReported}
 										text="Packets refused — this publisher never reported a radio config, so nothing can vouch for what it is hearing. It stays connected; nothing it sends is kept."
 									>
 										<span class="text-coral font-mono text-[0.6rem] font-600 tracking-wider"
@@ -108,7 +109,7 @@
 										>
 									</Tooltip>
 								{:else}
-									<Tooltip
+									<Tooltip expert={EX.wrongPreset}
 										text="Packets refused — this receiver reports {o.radioQuarantineRadio ||
 											'a preset'}, which is not on this mesh. It stays connected; nothing it hears is kept."
 									>
@@ -133,7 +134,7 @@
 							     Its absence is the useful signal during the migration: nothing
 							     here means still on the anonymous broker. -->
 							{#if o.jwtAuthAt}
-								<Tooltip text="Authenticated to the broker with its own node key — last {ago(o.jwtAuthAt)}">
+								<Tooltip expert={EX.jwtAuth} text="Authenticated to the broker with its own node key — last {ago(o.jwtAuthAt)}">
 									<span class="text-lime font-mono text-[0.6rem] font-600 tracking-wider">JWT AUTH</span>
 								</Tooltip>
 							{/if}
@@ -152,7 +153,7 @@
 						</div>
 					</div>
 					<div class="border-line/60 mt-3 flex items-center justify-between border-t pt-3">
-						<Tooltip text="median receive-time deviation from consensus on shared packets (6h) — large = drifting clock">
+						<Tooltip expert={EX.clockSkew} text="median receive-time deviation from consensus on shared packets (6h) — large = drifting clock">
 							<span class="label">Clock skew</span>
 						</Tooltip>
 						<span class="font-mono tnum text-sm" style="color:{skewColor(cov?.clockSkewMs)}">

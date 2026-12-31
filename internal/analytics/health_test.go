@@ -20,7 +20,7 @@ func healthNodes() []store.Node {
 func TestHealthQuietMeshIsGreen(t *testing.T) {
 	now := time.Now()
 	h := EvaluateHealth(HealthInputs{Now: now, RepeatsReady: true, Nodes: healthNodes(), UtilPct: 3,
-		Details: map[string]*NodeDetail{strings.Repeat("CC", 32): {Activity: []int{1, 0, 1, 0, 1, 1}}},
+		Details: map[string]*NodeDetail{strings.Repeat("CC", 32): {HeardActivity: []int{1, 0, 1, 0, 1, 1}}},
 		Radio:   DefaultRadio()})
 	if !h.Ready || h.Band != "green" || h.Score != 100 || len(h.Devices) != 0 {
 		t.Fatalf("got ready=%v band=%s score=%d devices=%d", h.Ready, h.Band, h.Score, len(h.Devices))
@@ -36,7 +36,7 @@ func TestHealthCurrentLoopIsRed(t *testing.T) {
 	// must be listed once, under the loop.
 	h := EvaluateHealth(HealthInputs{Now: now, RepeatsReady: true, Nodes: healthNodes(), UtilPct: 3,
 		Repeats: []Repeat{loop},
-		Details: map[string]*NodeDetail{strings.Repeat("AA", 32): {Activity: []int{60, 70, 80, 70, 65, 70}}},
+		Details: map[string]*NodeDetail{strings.Repeat("AA", 32): {HeardActivity: []int{60, 70, 80, 70, 65, 70}}},
 		Radio:   DefaultRadio()})
 	if h.Red != 1 || len(h.Devices) != 1 {
 		t.Fatalf("red=%d devices=%+v", h.Red, h.Devices)
@@ -87,7 +87,7 @@ func TestHealthAdvertThresholds(t *testing.T) {
 	}
 	for _, c := range cases {
 		h := EvaluateHealth(HealthInputs{Now: now, RepeatsReady: true, Nodes: healthNodes(), UtilPct: 3,
-			Details: map[string]*NodeDetail{strings.Repeat("BB", 32): {Activity: c.activity}}, Radio: DefaultRadio()})
+			Details: map[string]*NodeDetail{strings.Repeat("BB", 32): {HeardActivity: c.activity}}, Radio: DefaultRadio()})
 		got := ""
 		if len(h.Devices) == 1 {
 			got = h.Devices[0].Band
@@ -143,7 +143,7 @@ func TestHealthFixedClearsUntilTroubleReturns(t *testing.T) {
 	loop := Repeat{Kind: "rapid", PerHour: 0, MaxPerHour: 129, LastSeen: now.Add(-3 * time.Hour),
 		NodeKey: key, NodeName: "Loop RPT"}
 	// Its loop copies are also adverts in the 6 h snapshot.
-	details := map[string]*NodeDetail{key: {Activity: []int{0, 0, 129, 40, 0, 0}}}
+	details := map[string]*NodeDetail{key: {HeardActivity: []int{0, 0, 129, 40, 0, 0}}}
 	in := HealthInputs{Now: now, RepeatsReady: true, Nodes: healthNodes(), UtilPct: 3,
 		Repeats: []Repeat{loop}, Details: details, Radio: DefaultRadio()}
 	if h := EvaluateHealth(in); h.Amber != 1 {
@@ -166,13 +166,13 @@ func TestHealthFixedAdvertFlood(t *testing.T) {
 	now := time.Now()
 	key := strings.Repeat("BB", 32)
 	in := HealthInputs{Now: now, RepeatsReady: true, Nodes: healthNodes(), UtilPct: 3, Radio: DefaultRadio(),
-		Details: map[string]*NodeDetail{key: {Activity: []int{12, 12, 12, 0, 0, 0}}},
+		Details: map[string]*NodeDetail{key: {HeardActivity: []int{12, 12, 12, 0, 0, 0}}},
 		Fixed:   map[string]time.Time{key: now.Add(-2 * time.Hour)}}
 	if h := EvaluateHealth(in); len(h.Devices) != 0 {
 		t.Fatalf("quiet since the fix, old adverts still in the window: %+v", h.Devices)
 	}
 	// A full hour after the fix that is itself too busy: listed again.
-	in.Details[key].Activity = []int{12, 12, 12, 0, 0, 7}
+	in.Details[key].HeardActivity = []int{12, 12, 12, 0, 0, 7}
 	if h := EvaluateHealth(in); len(h.Devices) != 1 {
 		t.Fatalf("busy again an hour after the fix: %+v", h.Devices)
 	}
@@ -202,5 +202,40 @@ func TestHealthMonitorEmptyListsAreNotNull(t *testing.T) {
 	}
 	if !strings.Contains(string(b), `"devices":[]`) {
 		t.Fatalf("devices not an empty list: %s", b)
+	}
+}
+
+// An observer that transmits reports its own sends, even failed ones, with no
+// signal strength. Those adverts cost the mesh nothing and must not list a node.
+func TestHealthIgnoresAdvertsNobodyHeard(t *testing.T) {
+	now := time.Now()
+	ptr := func(v float64) *float64 { return &v }
+	eval := func(rssi *float64, heardToo bool) MeshHealth {
+		var advs []advObs
+		for i := 0; i < 60; i++ {
+			at := now.Add(-time.Duration(i) * time.Minute)
+			hash := "H" + itoa(i)
+			advs = append(advs, advObs{hash: hash, t: at, observerID: "SELF", rssi: rssi})
+			if heardToo {
+				advs = append(advs, advObs{hash: hash, t: at.Add(time.Second), observerID: "OTHER", rssi: ptr(-90)})
+			}
+		}
+		_, _, _, all := summarizeAdverts(advs, "")
+		_, _, _, heard := summarizeAdverts(heardOnAir(advs), "")
+		return EvaluateHealth(HealthInputs{Now: now, RepeatsReady: true, Nodes: healthNodes(), UtilPct: 3,
+			Details: map[string]*NodeDetail{strings.Repeat("BB", 32): {
+				Activity: activityBuckets(all, now, 6), HeardActivity: activityBuckets(heard, now, 6)}},
+			Radio: DefaultRadio()})
+	}
+	for name, rssi := range map[string]*float64{"zero": ptr(0), "missing": nil} {
+		if h := eval(rssi, false); len(h.Devices) != 0 || h.Score != 100 {
+			t.Errorf("%s rssi, unheard: score=%d devices=%+v", name, h.Score, h.Devices)
+		}
+		if h := eval(rssi, true); h.Red != 1 {
+			t.Errorf("%s rssi, heard by another observer: red=%d, want 1", name, h.Red)
+		}
+	}
+	if h := eval(ptr(-80), false); h.Red != 1 {
+		t.Errorf("heard by a single observer: red=%d, want 1", h.Red)
 	}
 }

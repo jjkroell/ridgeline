@@ -1,7 +1,8 @@
 <script lang="ts">
 	// A compact SVG line sparkline. Renders the trend of a numeric series; null/
 	// undefined entries are skipped (gaps bridged). Auto-scales to the value range
-	// with a little padding. Width is fluid (100%); height is fixed via the prop.
+	// with a little padding; `minSpan` keeps tiny wobbles from filling the height by
+	// setting the least range the scale may cover. Width is fluid (100%); height is fixed via the prop.
 	// Press and drag across it (or hover with a mouse) to read a sample, Health-
 	// style: `format` renders the value, `labels` (one per value) says when.
 	let {
@@ -11,6 +12,7 @@
 		fill = true,
 		strokeWidth = 1.5,
 		labels,
+		minSpan = 0,
 		format = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2))
 	}: {
 		values: (number | null | undefined)[];
@@ -19,6 +21,7 @@
 		fill?: boolean;
 		strokeWidth?: number;
 		labels?: string[];
+		minSpan?: number;
 		format?: (v: number) => string;
 	} = $props();
 
@@ -38,6 +41,11 @@
 		for (const p of pts) {
 			if (p.v < min) min = p.v;
 			if (p.v > max) max = p.v;
+		}
+		if (max - min < minSpan) {
+			const mid = (min + max) / 2;
+			min = mid - minSpan / 2;
+			max = mid + minSpan / 2;
 		}
 		if (min === max) {
 			min -= 1;

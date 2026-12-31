@@ -23,6 +23,7 @@
 	import PayloadTag from '$lib/components/PayloadTag.svelte';
 	import LiveGroupModal from '$lib/components/LiveGroupModal.svelte';
 	import { groupLive, type LiveGroup } from '$lib/live.svelte';
+	import NodeTelemetryPanel from '$lib/components/NodeTelemetryPanel.svelte';
 
 	const pubkey = $derived((page.params.pubkey ?? '').toUpperCase());
 
@@ -431,6 +432,8 @@
 				</div>
 			</div>
 		{/if}
+
+		{#if pubkey}<NodeTelemetryPanel {pubkey} compact />{/if}
 
 		<!-- heard by (adverts + direct discover replies, over a selectable range — ~30h cadence
 		     means a short window often shows none) -->

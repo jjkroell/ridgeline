@@ -43,8 +43,12 @@ func migrateFirstSeenLedger(db *sql.DB) error {
 	return nil
 }
 
-// forgetFirstSeen drops a node's ledger entry; for deliberate removals only.
-func forgetFirstSeen(tx *sql.Tx, upperKey string) error {
-	_, err := tx.Exec(`DELETE FROM node_first_seen WHERE pubkey = ?`, upperKey)
+// forgetNodeHistory drops what is kept about a node beyond its own row (the
+// first-seen ledger entry and bot-polled telemetry); for deliberate removals only.
+func forgetNodeHistory(tx *sql.Tx, upperKey string) error {
+	if _, err := tx.Exec(`DELETE FROM node_first_seen WHERE pubkey = ?`, upperKey); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`DELETE FROM node_telemetry WHERE pubkey = ?`, upperKey)
 	return err
 }

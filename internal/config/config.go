@@ -40,6 +40,11 @@ type Config struct {
 	// Firmware configures the on-demand firmware build service. Empty AgentToken
 	// leaves it disabled entirely, endpoints included.
 	Firmware Firmware `json:"firmware"`
+	// NodeTelemetryToken lets a bot post repeater status readings (battery,
+	// noise floor, airtime) to POST /api/node-telemetry with
+	// "Authorization: Bearer <token>". Empty = the endpoint does not exist (404).
+	// A secret: keep it out of git.
+	NodeTelemetryToken string `json:"nodeTelemetryToken"`
 	// NOTE: there is no admin token. The /api/admin/* endpoints are gated by the
 	// account is_admin flag (session auth); the first account registered on a
 	// fresh deployment becomes the protected owner/admin. A legacy "adminToken"

@@ -41,6 +41,9 @@ export const EX = {
 	rfNeighbours:
 		'From the repeater\'s own neighbour table published over MQTT (openHop /neighbors; some firmware). Each row is the reporting repeater\'s last SNR for that neighbour — a measured link, unlike path-inferred neighbours.',
 
+	nodeTelemetry:
+		'A bot logs in to the repeater (direct path, admin or guest password) and sends REQ_TYPE_GET_STATUS; the reply carries batt_milli_volts, uptime, noise_floor, last RSSI/SNR, airtime and packet counters. It POSTs that to Ridgeline with a bearer token; one sample per node per 5 min at most, kept 90 days. Trend = least-squares slope of battery mV over the range; a restart = uptime going down.',
+
 	// ── Node list ──
 	advertTx: 'advert_tx_count: incremented at ingest when a signature-valid advert copy has no stored copy of the same message hash within 90 s. advertCount is raw copies.',
 	nodeStatus: 'age = now − MAX(lastSeen, lastHeard, lastRelayed at ≥2-byte width, lastObserved). Online <6 h, Idle <33 h (a ~30 h advert cycle + grace), else Offline. 1-byte relays never count: that space is ~97 % saturated.',

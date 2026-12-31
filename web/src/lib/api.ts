@@ -469,6 +469,19 @@ export interface TelemetrySummary {
   noiseAvg?: number;
 }
 
+/** One status reading a bot read from a repeater over the radio. */
+export interface NodeTelemetryPoint extends TelemetryPoint {
+  lastRssi?: number;
+  lastSnr?: number;
+  packetsRecv?: number;
+  packetsSent?: number;
+}
+
+export interface NodeTelemetry {
+  points: NodeTelemetryPoint[];
+  summary: TelemetrySummary;
+}
+
 export interface ObserverTelemetry {
   id: string;
   points: TelemetryPoint[];
@@ -847,6 +860,9 @@ export const api = {
       `/api/observers/${encodeURIComponent(id)}/analytics?since=${sinceSec}`,
     ),
   /** One observer's device-telemetry time series + derived health summary (default 24h, max 7d). */
+  /** Bot-polled status readings of a repeater (empty for most nodes). */
+  nodeTelemetry: (key: string, sinceSec = 7 * 86400) =>
+    get<NodeTelemetry>(`/api/nodes/${encodeURIComponent(key)}/telemetry?since=${sinceSec}`),
   observerTelemetry: (id: string, sinceSec = 86400) =>
     get<ObserverTelemetry>(
       `/api/observers/${encodeURIComponent(id)}/telemetry?since=${sinceSec}`,

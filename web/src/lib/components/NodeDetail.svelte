@@ -22,6 +22,7 @@
 	import ObserverBadge from './ObserverBadge.svelte';
 	import FavoriteStar from './FavoriteStar.svelte';
 	import Tooltip from './Tooltip.svelte';
+	import NodeTelemetryPanel from './NodeTelemetryPanel.svelte';
 	import NodeAdmin from './NodeAdmin.svelte';
 	import ScrubReadout from './ScrubReadout.svelte';
 	import { scrub } from '$lib/scrub';
@@ -766,6 +767,8 @@
 		{#if !compact}
 		<!-- RIGHT: observers, recent packets, neighbors -->
 		<div class="@container min-w-0 space-y-4 {narrow ? '' : 'lg:col-span-2'}">
+			<NodeTelemetryPanel {pubkey} />
+
 			<!-- Activity heatmap (weekday × hour) -->
 			<section class="panel">
 				<div class="border-line/70 flex items-center gap-2.5 border-b px-5 py-3">

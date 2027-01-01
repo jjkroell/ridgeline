@@ -9,7 +9,7 @@
 	import QRCode from 'qrcode';
 	import { copyText } from '$lib/mobile/context-menu.svelte';
 	import { api, type Node, type NodeAnalytics, type NodeObserverStat, type BlockEntry, type RFNeighbors, type NodeHistoryEntry, type Repeat } from '$lib/api';
-	import { ago, shortKey, fmtNum, fmtSnr, snrColor, roleColor, roleLabel, nodeStatus, lastHeard, fmtRadio, fmtCoord, fmtAirtime, fmtClockDrift, clockDriftLevel } from '$lib/format';
+	import { ago, shortKey, fmtNum, fmtSnr, snrColor, roleColor, roleLabel, nodeStatus, lastHeard, fmtRadio, fmtCoord, coordText, fmtAirtime, fmtClockDrift, clockDriftLevel } from '$lib/format';
 	import { nodeHashId } from '$lib/hash-ids';
 	import { favorites } from '$lib/favorites.svelte';
 	import { basemapStyleUrl, brightenDarkInset, collapseAttribution } from '$lib/map-basemap';
@@ -401,6 +401,14 @@
 							<span class="label !text-violet/70 normal-case shrink-0">declared</span>
 						{/if}
 						<span class="font-mono text-right text-sm tnum break-all" style="color:{f.c ?? 'var(--color-fg)'}">{f.v}</span>
+						{#if f.k === 'Location' && hasLoc && (node!.latitude || node!.longitude)}
+							<button
+								type="button"
+								onclick={() => copyText(coordText(node!.latitude!, node!.longitude!), 'Location')}
+								aria-label="Copy latitude and longitude"
+								class="text-fg-faint active:text-fg -my-2 shrink-0 py-2 pl-1 text-xs">copy</button
+							>
+						{/if}
 					</span>
 				</div>
 			{/each}

@@ -177,6 +177,12 @@ export function fmtCoord(lat?: number, lon?: number): string {
 	return `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
 }
 
+/** "lat, lon" for pasting into a map app. Keeps the full precision an advert
+ *  carries (six decimals), where fmtCoord rounds for display. */
+export function coordText(lat: number, lon: number): string {
+	return `${+lat.toFixed(6)}, ${+lon.toFixed(6)}`;
+}
+
 /** Format a node's "freq,bw,sf,cr" radio config as "909.000 · 62.5k · SF7 · CR5"
  *  (frequency rounded to 3 decimals). */
 export function fmtRadio(r?: string): string {

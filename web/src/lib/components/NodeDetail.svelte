@@ -13,7 +13,7 @@
 	import { isLight, clusterColors } from '$lib/map-util';
 	import { hasWebGL } from '$lib/webgl';
 	import LeafletInset from './LeafletInset.svelte';
-	import { ago, shortKey, fmtCoord, fmtSnr, snrColor, roleColor, roleLabel, nodeStatus, lastHeard, fmtRadio, fmtAirtime, fmtClockDrift, clockDriftLevel } from '$lib/format';
+	import { ago, shortKey, fmtCoord, coordText, fmtSnr, snrColor, roleColor, roleLabel, nodeStatus, lastHeard, fmtRadio, fmtAirtime, fmtClockDrift, clockDriftLevel } from '$lib/format';
 	import { nodeHashId } from '$lib/hash-ids';
 	import PayloadTag from './PayloadTag.svelte';
 	import LiveGroupModal from './LiveGroupModal.svelte';
@@ -685,6 +685,14 @@
 								style="color:{f.c ?? 'var(--color-fg)'}{f.k === 'Radio' ? ';letter-spacing:0' : ''}"
 								>{f.v}</span
 							>
+							{#if f.k === 'Location' && hasLoc && (node!.latitude || node!.longitude)}
+								<button
+									type="button"
+									onclick={() => copyText(coordText(node!.latitude!, node!.longitude!), 'Location')}
+									aria-label="Copy latitude and longitude"
+									class="text-fg-faint hover:text-fg shrink-0 text-xs">copy</button
+								>
+							{/if}
 						</span>
 					</div>
 				{/each}

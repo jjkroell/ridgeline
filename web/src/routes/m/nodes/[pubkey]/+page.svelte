@@ -150,6 +150,15 @@
 	const status = $derived(nodeStatus({ lastSeen: node?.lastSeen, lastHeard: node?.lastHeard, lastRelayed: detail?.relay.lastRelayed, lastObserved: node?.lastObserved }));
 	const isRelay = $derived(node?.role === 'Repeater' || node?.role === 'RoomServer');
 	const hasLoc = $derived(!!node && node.latitude != null && node.longitude != null);
+	// 0, 0 is what a node with no GPS fix reports, so there is nothing to copy.
+	const canCopyLoc = $derived(hasLoc && !!(node!.latitude || node!.longitude));
+	function copyLocation() {
+		if (canCopyLoc) copyText(coordText(node!.latitude!, node!.longitude!), 'Location');
+	}
+	// Clicking the inset map copies too, except on the map credits in its corner.
+	function mapClick(e: MouseEvent) {
+		if (!(e.target as Element).closest('.maplibregl-ctrl, .leaflet-control')) copyLocation();
+	}
 
 	const hashId = $derived(nodeHashId(nodesList, node, pubkey));
 
@@ -366,7 +375,9 @@
 
 		<!-- location -->
 		{#if hasLoc}
-			<div class="border-line/60 mb-3 h-48 w-full overflow-hidden rounded-2xl border">
+			<!-- Mouse/touch shortcut only: the Location row's copy button is the keyboard route. -->
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			<div class="border-line/60 mb-3 h-48 w-full overflow-hidden rounded-2xl border{canCopyLoc ? ' cursor-pointer' : ''}" onclick={mapClick} title={canCopyLoc ? 'Click to copy latitude and longitude' : undefined}>
 				{#if webglOk}
 					<div bind:this={mapEl} class="h-full w-full"></div>
 				{:else}
@@ -401,10 +412,10 @@
 							<span class="label !text-violet/70 normal-case shrink-0">declared</span>
 						{/if}
 						<span class="font-mono text-right text-sm tnum break-all" style="color:{f.c ?? 'var(--color-fg)'}">{f.v}</span>
-						{#if f.k === 'Location' && hasLoc && (node!.latitude || node!.longitude)}
+						{#if f.k === 'Location' && canCopyLoc}
 							<button
 								type="button"
-								onclick={() => copyText(coordText(node!.latitude!, node!.longitude!), 'Location')}
+								onclick={copyLocation}
 								aria-label="Copy latitude and longitude"
 								class="text-fg-faint active:text-fg -my-2 shrink-0 py-2 pl-1 text-xs">copy</button
 							>

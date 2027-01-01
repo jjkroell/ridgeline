@@ -375,13 +375,17 @@
 
 		<!-- location -->
 		{#if hasLoc}
-			<!-- Mouse/touch shortcut only: the Location row's copy button is the keyboard route. -->
+			<!-- Mouse/touch shortcut only: the coordinates in the Location row are the keyboard route. -->
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-			<div class="border-line/60 mb-3 h-48 w-full overflow-hidden rounded-2xl border{canCopyLoc ? ' cursor-pointer' : ''}" onclick={mapClick} title={canCopyLoc ? 'Click to copy latitude and longitude' : undefined}>
+			<div class="border-line/60 mb-3 h-48 w-full relative overflow-hidden rounded-2xl border{canCopyLoc ? ' cursor-pointer' : ''}" onclick={mapClick} title={canCopyLoc ? 'Click to copy lat/long' : undefined}>
 				{#if webglOk}
 					<div bind:this={mapEl} class="h-full w-full"></div>
 				{:else}
 					<LeafletInset lat={node!.latitude!} lon={node!.longitude!} />
+				{/if}
+				{#if canCopyLoc}
+					<!-- MapLibre: under the credits (z 2), which cover it when opened. Leaflet: above its panes, and raised clear of the credits strip. -->
+					<span class="bg-ink-2/80 text-fg-dim pointer-events-none absolute left-2 rounded px-1.5 py-0.5 text-[0.62rem] {webglOk ? 'bottom-2 z-[1]' : 'bottom-9 z-[1000]'}">Tap to copy lat/long</span>
 				{/if}
 			</div>
 		{/if}
@@ -411,14 +415,10 @@
 							     carries the caveat on its own. -->
 							<span class="label !text-violet/70 normal-case shrink-0">declared</span>
 						{/if}
-						<span class="font-mono text-right text-sm tnum break-all" style="color:{f.c ?? 'var(--color-fg)'}">{f.v}</span>
 						{#if f.k === 'Location' && canCopyLoc}
-							<button
-								type="button"
-								onclick={copyLocation}
-								aria-label="Copy latitude and longitude"
-								class="text-fg-faint active:text-fg -my-2 shrink-0 py-2 pl-1 text-xs">copy</button
-							>
+							<button type="button" onclick={copyLocation} title="Click to copy lat/long" aria-label="Copy latitude and longitude, {f.v}" class="text-fg active:text-signal -my-2 py-2 text-right font-mono text-sm tnum break-all">{f.v}</button>
+						{:else}
+							<span class="font-mono text-right text-sm tnum break-all" style="color:{f.c ?? 'var(--color-fg)'}">{f.v}</span>
 						{/if}
 					</span>
 				</div>

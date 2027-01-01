@@ -4,6 +4,7 @@
 	// exists, so the panel only appears on nodes someone is polling.
 	import { api, type NodeTelemetry } from '$lib/api';
 	import { ago } from '$lib/format';
+	import { batteryPerDay, batterySpanHours, dailyLows } from '$lib/battery-trend';
 	import { EX } from '$lib/expert-tips';
 	import Sparkline from './Sparkline.svelte';
 	import Tooltip from './Tooltip.svelte';
@@ -38,13 +39,28 @@
 	const battery = $derived(pts.map((p) => (p.batteryMv && p.batteryMv > 0 ? p.batteryMv / 1000 : null)));
 	const noise = $derived(pts.map((p) => p.noiseFloor ?? null));
 
+	const faint = 'var(--color-fg-faint)';
+	const steady = { text: '● steady', color: 'var(--color-fg-dim)' };
+	// Within a day the useful question is charging or draining right now (per
+	// hour); over longer ranges it is whether the sun keeps up (per day).
 	const dir = $derived.by(() => {
-		if (!sum?.batteryDir || sum.batteryTrendMvHr == null) return { text: '', color: 'var(--color-fg-faint)' };
-		const r = Math.abs(sum.batteryTrendMvHr).toFixed(0);
-		if (sum.batteryDir === 'charging') return { text: `▲ charging +${r} mV/h`, color: 'var(--color-lime)' };
-		if (sum.batteryDir === 'discharging') return { text: `▼ draining −${r} mV/h`, color: 'var(--color-coral)' };
-		return { text: '● steady', color: 'var(--color-fg-dim)' };
+		if (!battery.some((v) => v != null)) return { text: '', color: faint };
+		if (range <= 86400) {
+			const r = sum?.batteryTrendMvHr;
+			if (r == null || batterySpanHours(pts) < 6) return { text: 'trend after 6 hours', color: faint };
+			if (sum?.batteryDir === 'charging') return { text: `▲ charging +${r.toFixed(0)} mV/h`, color: 'var(--color-lime)' };
+			if (sum?.batteryDir === 'discharging') return { text: `▼ draining −${Math.abs(r).toFixed(0)} mV/h`, color: 'var(--color-coral)' };
+			return steady;
+		}
+		const d = batteryPerDay(pts);
+		if (d == null) return { text: 'trend after 2 days', color: faint };
+		if (d >= 5) return { text: `▲ gaining ${d.toFixed(0)} mV/day`, color: 'var(--color-lime)' };
+		if (d <= -5) return { text: `▼ losing ${Math.abs(d).toFixed(0)} mV/day`, color: 'var(--color-coral)' };
+		return steady;
 	});
+
+	const lows = $derived(range > 86400 ? dailyLows(pts) : []);
+	const lowLabels = $derived(lows.map((l) => when(new Date(l.at).toISOString())));
 
 	function uptime(s?: number): string {
 		if (s == null) return '—';
@@ -90,6 +106,23 @@
 								{last.batteryMv ? (last.batteryMv / 1000).toFixed(3) + ' V' : '—'}
 							</div>
 							<div class="mt-2"><Sparkline values={battery} minSpan={0.1} color="var(--color-signal)" {labels} format={(v) => v.toFixed(3) + ' V'} /></div>
+							{#if range > 86400}
+								<div class="mt-4 flex items-baseline justify-between gap-3">
+									<Tooltip
+										expert={EX.batteryDailyLow}
+										text="The lowest voltage of each day, usually just before sunrise. If it keeps dropping from one day to the next, the solar panel isn't keeping up."
+										><span class="label cursor-help normal-case">Lowest each day</span></Tooltip
+									>
+									{#if lows.length}
+										<span class="font-mono text-fg-dim text-right text-xs tnum">{(lows[lows.length - 1].mv / 1000).toFixed(3)} V · {lowLabels[lows.length - 1]}</span>
+									{/if}
+								</div>
+								{#if lows.length >= 2}
+									<div class="mt-2"><Sparkline values={lows.map((l) => l.mv / 1000)} minSpan={0.1} height={32} color="var(--color-violet)" labels={lowLabels} format={(v) => v.toFixed(3) + ' V'} /></div>
+								{:else}
+									<div class="text-fg-faint mt-1 text-xs">The graph starts after two full days of readings.</div>
+								{/if}
+							{/if}
 						{:else}
 							<div class="text-fg-faint py-3 text-sm">No battery voltage reported.</div>
 						{/if}

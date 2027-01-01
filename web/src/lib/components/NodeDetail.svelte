@@ -186,6 +186,15 @@
 	});
 
 	const hasLoc = $derived(!!node && node.latitude != null && node.longitude != null);
+	// 0, 0 is what a node with no GPS fix reports, so there is nothing to copy.
+	const canCopyLoc = $derived(hasLoc && !!(node!.latitude || node!.longitude));
+	function copyLocation() {
+		if (canCopyLoc) copyText(coordText(node!.latitude!, node!.longitude!), 'Location');
+	}
+	// Clicking the inset map copies too, except on the map credits in its corner.
+	function mapClick(e: MouseEvent) {
+		if (!(e.target as Element).closest('.maplibregl-ctrl, .leaflet-control')) copyLocation();
+	}
 
 	// Hash ID + collision count. Corruption artifacts are filtered out so the
 	// count reflects only genuinely distinct nodes — and if THIS record is itself
@@ -643,13 +652,15 @@
 			</div>
 
 			{#if hasLoc}
-				{#if webglOk}
-					<div bind:this={mapEl} class="border-line h-44 w-full overflow-hidden rounded-[var(--radius)] border"></div>
-				{:else}
-					<div class="border-line h-44 w-full overflow-hidden rounded-[var(--radius)] border">
+				<!-- Mouse/touch shortcut only: the Location row's copy button is the keyboard route. -->
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+				<div class="border-line h-44 w-full overflow-hidden rounded-[var(--radius)] border {canCopyLoc ? 'cursor-pointer' : ''}" onclick={mapClick} title={canCopyLoc ? 'Click to copy latitude and longitude' : undefined}>
+					{#if webglOk}
+						<div bind:this={mapEl} class="h-full w-full"></div>
+					{:else}
 						<LeafletInset lat={node!.latitude!} lon={node!.longitude!} />
-					</div>
-				{/if}
+					{/if}
+				</div>
 			{/if}
 
 			{#if qrSvg && !compact}
@@ -684,10 +695,10 @@
 								style="color:{f.c ?? 'var(--color-fg)'}{f.k === 'Radio' ? ';letter-spacing:0' : ''}"
 								>{f.v}</span
 							>
-							{#if f.k === 'Location' && hasLoc && (node!.latitude || node!.longitude)}
+							{#if f.k === 'Location' && canCopyLoc}
 								<button
 									type="button"
-									onclick={() => copyText(coordText(node!.latitude!, node!.longitude!), 'Location')}
+									onclick={copyLocation}
 									aria-label="Copy latitude and longitude"
 									class="text-fg-faint hover:text-fg shrink-0 text-xs">copy</button
 								>

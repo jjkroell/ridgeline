@@ -261,6 +261,10 @@ func run(log *slog.Logger, configPath string, configRequired bool) error {
 	// On-demand firmware builds. ridgelined owns the queue and the artifacts but
 	// never compiles anything: cmd/fwagent holds the docker socket and asks for
 	// work over /api/firmware/agent/*. Disabled entirely without an agent token.
+	apiServer.SetNodeTelemetryToken(cfg.NodeTelemetryToken)
+	if cfg.NodeTelemetryToken != "" {
+		log.Info("node telemetry ingest enabled")
+	}
 	apiServer.SetFirmware(api.FirmwareConfig{
 		AgentToken:       cfg.Firmware.AgentToken,
 		ArtifactDir:      cfg.Firmware.ArtifactDir,
@@ -755,6 +759,10 @@ func runSegmentSweep(ctx context.Context, st *store.Store, log *slog.Logger, tri
 // observers × one sample / 5 min ≈ a few thousand rows/day).
 const telemetryRetention = 14 * 24 * time.Hour
 
+// nodeTelemetryRetention is how long bot-polled repeater readings are kept.
+// They arrive about once an hour per polled repeater, so 90 days is small.
+const nodeTelemetryRetention = 90 * 24 * time.Hour
+
 // runRetention prunes aged observer-telemetry samples immediately, then daily,
 // until ctx is cancelled.
 func runRetention(ctx context.Context, st *store.Store, log *slog.Logger) {
@@ -767,6 +775,12 @@ func runRetention(ctx context.Context, st *store.Store, log *slog.Logger) {
 		}
 		if n > 0 {
 			log.Info("retention: pruned telemetry", "rows", n)
+		}
+		nodeBefore := time.Now().Add(-nodeTelemetryRetention).UTC().Format(time.RFC3339Nano)
+		if n, err := st.PruneNodeTelemetry(nodeBefore); err != nil {
+			log.Warn("retention: prune node telemetry", "err", err)
+		} else if n > 0 {
+			log.Info("retention: pruned node telemetry", "rows", n)
 		}
 	}
 	prune()

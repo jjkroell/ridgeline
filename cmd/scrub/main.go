@@ -32,6 +32,7 @@ func main() {
 		res, err := db.Exec(`DELETE FROM nodes WHERE UPPER(pubkey) = ?`, k)
 		must(err)
 		db.Exec(`DELETE FROM node_first_seen WHERE pubkey = ?`, k) // table may not exist on an old DB
+		db.Exec(`DELETE FROM node_telemetry WHERE pubkey = ?`, k)  // likewise
 		n, _ := res.RowsAffected()
 		nodeDel += n
 	}

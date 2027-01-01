@@ -559,6 +559,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("store: schema: %w", err)
 	}
+	if _, err := db.Exec(nodeTelemetrySchema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: node telemetry schema: %w", err)
+	}
 	if err := ensureCompactObservations(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: %w", err)

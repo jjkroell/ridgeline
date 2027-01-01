@@ -88,6 +88,8 @@ type Server struct {
 	// firmware configures the on-demand build service. Inert until SetFirmware
 	// supplies an agent token; ridgelined never builds anything itself.
 	firmware FirmwareConfig
+	// nodeTelemetryToken authenticates bots posting repeater status readings.
+	nodeTelemetryToken string
 	// firmwareLimiter throttles build submissions per ACCOUNT. A build costs
 	// minutes of a core, so this is far tighter than the read-path limiters.
 	firmwareLimiter *rateLimiter
@@ -225,6 +227,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/observers", s.observers)
 	mux.HandleFunc("GET /api/observers/{id}/analytics", s.observerAnalytics)
 	mux.HandleFunc("GET /api/observers/{id}/telemetry", s.observerTelemetry)
+	mux.HandleFunc("GET /api/nodes/{key}/telemetry", s.nodeTelemetry)
+	mux.HandleFunc("POST /api/node-telemetry", s.postNodeTelemetry)
 	mux.HandleFunc("GET /api/observations", s.observations)
 	mux.HandleFunc("GET /api/recent", s.recent)
 	mux.HandleFunc("GET /api/packets/{hash}", s.packet)

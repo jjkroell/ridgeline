@@ -653,19 +653,26 @@
 			</div>
 
 			{#if hasLoc}
-				<!-- Mouse/touch shortcut only: the coordinates in the Location row are the keyboard route. -->
-				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-				<div class="border-line h-44 w-full relative overflow-hidden rounded-[var(--radius)] border {canCopyLoc ? 'cursor-pointer' : ''}" onclick={mapClick} title={canCopyLoc ? 'Click to copy lat/long' : undefined}>
-					{#if webglOk}
-						<div bind:this={mapEl} class="h-full w-full"></div>
-					{:else}
-						<LeafletInset lat={node!.latitude!} lon={node!.longitude!} />
-					{/if}
-					{#if canCopyLoc}
-						<!-- MapLibre: under the credits (z 2), which cover it when opened. Leaflet: above its panes, and raised clear of the credits strip. -->
-						<span class="bg-ink-2/80 text-fg-dim pointer-events-none absolute left-2 rounded px-1.5 py-0.5 text-[0.62rem] {webglOk ? 'bottom-2 z-[1]' : 'bottom-9 z-[1000]'}">Click to copy lat/long</span>
-					{/if}
-				</div>
+				{#snippet inset()}
+					<!-- Mouse/touch shortcut only: the coordinates in the Location row are the keyboard route. -->
+					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+					<div class="border-line h-44 w-full relative overflow-hidden rounded-[var(--radius)] border {canCopyLoc ? 'cursor-pointer' : ''}" onclick={mapClick}>
+						{#if webglOk}
+							<div bind:this={mapEl} class="h-full w-full"></div>
+						{:else}
+							<LeafletInset lat={node!.latitude!} lon={node!.longitude!} />
+						{/if}
+						{#if canCopyLoc}
+							<!-- MapLibre: under the credits (z 2), which cover it when opened. Leaflet: above its panes, and raised clear of the credits strip. -->
+							<span class="bg-ink-2/80 text-fg-dim pointer-events-none absolute left-2 rounded px-1.5 py-0.5 text-[0.62rem] {webglOk ? 'bottom-2 z-[1]' : 'bottom-9 z-[1000]'}">Click to copy lat/long</span>
+						{/if}
+					</div>
+				{/snippet}
+				{#if canCopyLoc}
+					<Tooltip text="Click to copy lat/long" class="!flex w-full">{@render inset()}</Tooltip>
+				{:else}
+					{@render inset()}
+				{/if}
 			{/if}
 
 			{#if qrSvg && !compact}
@@ -696,13 +703,14 @@
 								>
 							{/if}
 							{#if f.k === 'Location' && canCopyLoc}
-								<button
-									type="button"
-									onclick={copyLocation}
-									title="Click to copy lat/long"
-									aria-label="Copy latitude and longitude, {f.v}"
-									class="label !text-fg hover:!text-signal cursor-pointer normal-case tnum text-right">{f.v}</button
-								>
+								<Tooltip text="Click to copy lat/long">
+									<button
+										type="button"
+										onclick={copyLocation}
+										aria-label="Copy latitude and longitude, {f.v}"
+										class="label !text-fg hover:!text-signal cursor-pointer normal-case tnum text-right">{f.v}</button
+									>
+								</Tooltip>
 							{:else}
 								<span
 									class="label normal-case tnum text-right"

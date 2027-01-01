@@ -377,7 +377,7 @@
 		{#if hasLoc}
 			<!-- Mouse/touch shortcut only: the coordinates in the Location row are the keyboard route. -->
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-			<div class="border-line/60 mb-3 h-48 w-full relative overflow-hidden rounded-2xl border{canCopyLoc ? ' cursor-pointer' : ''}" onclick={mapClick} title={canCopyLoc ? 'Click to copy lat/long' : undefined}>
+			<div class="border-line/60 mb-3 h-48 w-full relative overflow-hidden rounded-2xl border{canCopyLoc ? ' cursor-pointer' : ''}" onclick={mapClick}>
 				{#if webglOk}
 					<div bind:this={mapEl} class="h-full w-full"></div>
 				{:else}
@@ -416,7 +416,7 @@
 							<span class="label !text-violet/70 normal-case shrink-0">declared</span>
 						{/if}
 						{#if f.k === 'Location' && canCopyLoc}
-							<button type="button" onclick={copyLocation} title="Click to copy lat/long" aria-label="Copy latitude and longitude, {f.v}" class="text-fg active:text-signal -my-2 py-2 text-right font-mono text-sm tnum break-all">{f.v}</button>
+							<button type="button" onclick={copyLocation} aria-label="Copy latitude and longitude, {f.v}" class="text-fg active:text-signal -my-2 py-2 text-right font-mono text-sm tnum break-all">{f.v}</button>
 						{:else}
 							<span class="font-mono text-right text-sm tnum break-all" style="color:{f.c ?? 'var(--color-fg)'}">{f.v}</span>
 						{/if}

@@ -652,13 +652,17 @@
 			</div>
 
 			{#if hasLoc}
-				<!-- Mouse/touch shortcut only: the Location row's copy button is the keyboard route. -->
+				<!-- Mouse/touch shortcut only: the coordinates in the Location row are the keyboard route. -->
 				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-				<div class="border-line h-44 w-full overflow-hidden rounded-[var(--radius)] border {canCopyLoc ? 'cursor-pointer' : ''}" onclick={mapClick} title={canCopyLoc ? 'Click to copy latitude and longitude' : undefined}>
+				<div class="border-line h-44 w-full relative overflow-hidden rounded-[var(--radius)] border {canCopyLoc ? 'cursor-pointer' : ''}" onclick={mapClick} title={canCopyLoc ? 'Click to copy lat/long' : undefined}>
 					{#if webglOk}
 						<div bind:this={mapEl} class="h-full w-full"></div>
 					{:else}
 						<LeafletInset lat={node!.latitude!} lon={node!.longitude!} />
+					{/if}
+					{#if canCopyLoc}
+						<!-- MapLibre: under the credits (z 2), which cover it when opened. Leaflet: above its panes, and raised clear of the credits strip. -->
+						<span class="bg-ink-2/80 text-fg-dim pointer-events-none absolute left-2 rounded px-1.5 py-0.5 text-[0.62rem] {webglOk ? 'bottom-2 z-[1]' : 'bottom-9 z-[1000]'}">Click to copy lat/long</span>
 					{/if}
 				</div>
 			{/if}
@@ -690,17 +694,19 @@
 									><span class="label !text-violet/70 normal-case">declared</span></Tooltip
 								>
 							{/if}
-							<span
-								class="label normal-case tnum text-right"
-								style="color:{f.c ?? 'var(--color-fg)'}{f.k === 'Radio' ? ';letter-spacing:0' : ''}"
-								>{f.v}</span
-							>
 							{#if f.k === 'Location' && canCopyLoc}
 								<button
 									type="button"
 									onclick={copyLocation}
-									aria-label="Copy latitude and longitude"
-									class="text-fg-faint hover:text-fg shrink-0 text-xs">copy</button
+									title="Click to copy lat/long"
+									aria-label="Copy latitude and longitude, {f.v}"
+									class="label !text-fg hover:!text-signal cursor-pointer normal-case tnum text-right">{f.v}</button
+								>
+							{:else}
+								<span
+									class="label normal-case tnum text-right"
+									style="color:{f.c ?? 'var(--color-fg)'}{f.k === 'Radio' ? ';letter-spacing:0' : ''}"
+									>{f.v}</span
 								>
 							{/if}
 						</span>

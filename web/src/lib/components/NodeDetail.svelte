@@ -13,7 +13,7 @@
 	import { isLight, clusterColors } from '$lib/map-util';
 	import { hasWebGL } from '$lib/webgl';
 	import LeafletInset from './LeafletInset.svelte';
-	import { ago, shortKey, fmtCoord, fmtSnr, snrColor, roleColor, roleLabel, nodeStatus, lastHeard, fmtRadio, fmtAirtime, fmtClockDrift, clockDriftLevel } from '$lib/format';
+	import { ago, shortKey, fmtCoord, coordText, fmtSnr, snrColor, roleColor, roleLabel, nodeStatus, lastHeard, fmtRadio, fmtAirtime, fmtClockDrift, clockDriftLevel } from '$lib/format';
 	import { nodeHashId } from '$lib/hash-ids';
 	import PayloadTag from './PayloadTag.svelte';
 	import LiveGroupModal from './LiveGroupModal.svelte';
@@ -186,6 +186,15 @@
 	});
 
 	const hasLoc = $derived(!!node && node.latitude != null && node.longitude != null);
+	// 0, 0 is what a node with no GPS fix reports, so there is nothing to copy.
+	const canCopyLoc = $derived(hasLoc && !!(node!.latitude || node!.longitude));
+	function copyLocation() {
+		if (canCopyLoc) copyText(coordText(node!.latitude!, node!.longitude!), 'Location');
+	}
+	// Clicking the inset map copies too, except on the map credits in its corner.
+	function mapClick(e: MouseEvent) {
+		if (!(e.target as Element).closest('.maplibregl-ctrl, .leaflet-control')) copyLocation();
+	}
 
 	// Hash ID + collision count. Corruption artifacts are filtered out so the
 	// count reflects only genuinely distinct nodes — and if THIS record is itself
@@ -643,12 +652,25 @@
 			</div>
 
 			{#if hasLoc}
-				{#if webglOk}
-					<div bind:this={mapEl} class="border-line h-44 w-full overflow-hidden rounded-[var(--radius)] border"></div>
-				{:else}
-					<div class="border-line h-44 w-full overflow-hidden rounded-[var(--radius)] border">
-						<LeafletInset lat={node!.latitude!} lon={node!.longitude!} />
+				{#snippet inset()}
+					<!-- Mouse/touch shortcut only: the coordinates in the Location row are the keyboard route. -->
+					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+					<div class="border-line h-44 w-full relative overflow-hidden rounded-[var(--radius)] border {canCopyLoc ? 'cursor-pointer' : ''}" onclick={mapClick}>
+						{#if webglOk}
+							<div bind:this={mapEl} class="h-full w-full"></div>
+						{:else}
+							<LeafletInset lat={node!.latitude!} lon={node!.longitude!} />
+						{/if}
+						{#if canCopyLoc}
+							<!-- MapLibre: under the credits (z 2), which cover it when opened. Leaflet: above its panes, and raised clear of the credits strip. -->
+							<span class="bg-ink-2/80 text-fg-dim pointer-events-none absolute left-2 rounded px-1.5 py-0.5 text-[0.62rem] {webglOk ? 'bottom-2 z-[1]' : 'bottom-9 z-[1000]'}">Click to copy lat/long</span>
+						{/if}
 					</div>
+				{/snippet}
+				{#if canCopyLoc}
+					<Tooltip text="Click to copy lat/long" class="!flex w-full">{@render inset()}</Tooltip>
+				{:else}
+					{@render inset()}
 				{/if}
 			{/if}
 
@@ -679,11 +701,22 @@
 									><span class="label !text-violet/70 normal-case">declared</span></Tooltip
 								>
 							{/if}
-							<span
-								class="label normal-case tnum text-right"
-								style="color:{f.c ?? 'var(--color-fg)'}{f.k === 'Radio' ? ';letter-spacing:0' : ''}"
-								>{f.v}</span
-							>
+							{#if f.k === 'Location' && canCopyLoc}
+								<Tooltip text="Click to copy lat/long">
+									<button
+										type="button"
+										onclick={copyLocation}
+										aria-label="Copy latitude and longitude, {f.v}"
+										class="label !text-fg hover:!text-signal cursor-pointer normal-case tnum text-right">{f.v}</button
+									>
+								</Tooltip>
+							{:else}
+								<span
+									class="label normal-case tnum text-right"
+									style="color:{f.c ?? 'var(--color-fg)'}{f.k === 'Radio' ? ';letter-spacing:0' : ''}"
+									>{f.v}</span
+								>
+							{/if}
 						</span>
 					</div>
 				{/each}

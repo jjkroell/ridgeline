@@ -9,7 +9,7 @@
 	import QRCode from 'qrcode';
 	import { copyText } from '$lib/mobile/context-menu.svelte';
 	import { api, type Node, type NodeAnalytics, type NodeObserverStat, type BlockEntry, type RFNeighbors, type NodeHistoryEntry, type Repeat } from '$lib/api';
-	import { ago, shortKey, fmtNum, fmtSnr, snrColor, roleColor, roleLabel, nodeStatus, lastHeard, fmtRadio, fmtCoord, fmtAirtime, fmtClockDrift, clockDriftLevel } from '$lib/format';
+	import { ago, shortKey, fmtNum, fmtSnr, snrColor, roleColor, roleLabel, nodeStatus, lastHeard, fmtRadio, fmtCoord, coordText, fmtAirtime, fmtClockDrift, clockDriftLevel } from '$lib/format';
 	import { nodeHashId } from '$lib/hash-ids';
 	import { favorites } from '$lib/favorites.svelte';
 	import { basemapStyleUrl, brightenDarkInset, collapseAttribution } from '$lib/map-basemap';
@@ -149,6 +149,15 @@
 	const status = $derived(nodeStatus({ lastSeen: node?.lastSeen, lastHeard: node?.lastHeard, lastRelayed: detail?.relay.lastRelayed, lastObserved: node?.lastObserved }));
 	const isRelay = $derived(node?.role === 'Repeater' || node?.role === 'RoomServer');
 	const hasLoc = $derived(!!node && node.latitude != null && node.longitude != null);
+	// 0, 0 is what a node with no GPS fix reports, so there is nothing to copy.
+	const canCopyLoc = $derived(hasLoc && !!(node!.latitude || node!.longitude));
+	function copyLocation() {
+		if (canCopyLoc) copyText(coordText(node!.latitude!, node!.longitude!), 'Location');
+	}
+	// Clicking the inset map copies too, except on the map credits in its corner.
+	function mapClick(e: MouseEvent) {
+		if (!(e.target as Element).closest('.maplibregl-ctrl, .leaflet-control')) copyLocation();
+	}
 
 	const hashId = $derived(nodeHashId(nodesList, node, pubkey));
 
@@ -365,11 +374,17 @@
 
 		<!-- location -->
 		{#if hasLoc}
-			<div class="border-line/60 mb-3 h-48 w-full overflow-hidden rounded-2xl border">
+			<!-- Mouse/touch shortcut only: the coordinates in the Location row are the keyboard route. -->
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			<div class="border-line/60 mb-3 h-48 w-full relative overflow-hidden rounded-2xl border{canCopyLoc ? ' cursor-pointer' : ''}" onclick={mapClick}>
 				{#if webglOk}
 					<div bind:this={mapEl} class="h-full w-full"></div>
 				{:else}
 					<LeafletInset lat={node!.latitude!} lon={node!.longitude!} />
+				{/if}
+				{#if canCopyLoc}
+					<!-- MapLibre: under the credits (z 2), which cover it when opened. Leaflet: above its panes, and raised clear of the credits strip. -->
+					<span class="bg-ink-2/80 text-fg-dim pointer-events-none absolute left-2 rounded px-1.5 py-0.5 text-[0.62rem] {webglOk ? 'bottom-2 z-[1]' : 'bottom-9 z-[1000]'}">Tap to copy lat/long</span>
 				{/if}
 			</div>
 		{/if}
@@ -399,7 +414,11 @@
 							     carries the caveat on its own. -->
 							<span class="label !text-violet/70 normal-case shrink-0">declared</span>
 						{/if}
-						<span class="font-mono text-right text-sm tnum break-all" style="color:{f.c ?? 'var(--color-fg)'}">{f.v}</span>
+						{#if f.k === 'Location' && canCopyLoc}
+							<button type="button" onclick={copyLocation} aria-label="Copy latitude and longitude, {f.v}" class="text-fg active:text-signal -my-2 py-2 text-right font-mono text-sm tnum break-all">{f.v}</button>
+						{:else}
+							<span class="font-mono text-right text-sm tnum break-all" style="color:{f.c ?? 'var(--color-fg)'}">{f.v}</span>
+						{/if}
 					</span>
 				</div>
 			{/each}

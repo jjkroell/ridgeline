@@ -101,6 +101,40 @@ func TestHealthAdvertThresholds(t *testing.T) {
 	}
 }
 
+// A node first heard inside the 6 h window is described by its age; "320 in the
+// last 6 hours and up to 320 in a single hour" read as a contradiction.
+func TestHealthAdvertWordingForNewNode(t *testing.T) {
+	now := time.Now()
+	key := strings.Repeat("BB", 32)
+	for _, c := range []struct {
+		name      string
+		firstSeen string
+		activity  []int
+		want      string
+	}{
+		{"45 minutes old", now.Add(-45 * time.Minute).UTC().Format(time.RFC3339Nano), []int{0, 0, 0, 0, 0, 320},
+			"320 adverts since it was first heard 45 minutes ago, where most"},
+		{"an hour old", now.Add(-61 * time.Minute).UTC().Format(time.RFC3339Nano), []int{0, 0, 0, 0, 5, 320},
+			"325 adverts since it was first heard 1 hour ago, up to 320 of them in a single hour, where most"},
+		{"three hours old", now.Add(-3 * time.Hour).UTC().Format(time.RFC3339Nano), []int{0, 0, 0, 10, 20, 15},
+			"45 adverts since it was first heard 3 hours ago, up to 20 of them in a single hour, where most"},
+		{"old node", now.Add(-48 * time.Hour).UTC().Format(time.RFC3339Nano), []int{0, 0, 0, 0, 0, 320},
+			"320 adverts in the last 6 hours and up to 320 in a single hour, where most"},
+		{"first heard unknown", "", []int{0, 0, 0, 0, 0, 320},
+			"320 adverts in the last 6 hours and up to 320 in a single hour, where most"},
+	} {
+		h := EvaluateHealth(HealthInputs{Now: now, RepeatsReady: true, UtilPct: 3, Radio: DefaultRadio(),
+			Nodes:   []store.Node{{PublicKey: key, Name: "Chatty", FirstSeen: c.firstSeen}},
+			Details: map[string]*NodeDetail{key: {HeardActivity: c.activity}}})
+		if len(h.Devices) != 1 || h.Devices[0].Band != "red" {
+			t.Fatalf("%s: %+v", c.name, h.Devices)
+		}
+		if got := h.Devices[0].Causes[0].Text; !strings.Contains(got, ": "+c.want) {
+			t.Errorf("%s: %q", c.name, got)
+		}
+	}
+}
+
 func TestHealthBands(t *testing.T) {
 	now := time.Now()
 	for _, c := range []struct {

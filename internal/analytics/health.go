@@ -262,8 +262,9 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 		if t := parseTime(nd.LastHeard); !t.IsZero() {
 			d.LastSeen = later(d.LastSeen, t)
 		}
-		addCause(d, HealthCause{Code: "adverts", Text: "Advertising far more often than normal: " + itoa(total) +
-			" adverts in the last 6 hours and up to " + itoa(peak) + " in a single hour, where most nodes send a few a day. " +
+		addCause(d, HealthCause{Code: "adverts", Text: "Advertising far more often than normal: " +
+			advertCounts(total, peak, in.Now.Sub(parseTime(byKey[strings.ToUpper(pk)].FirstSeen))) +
+			", where most nodes send a few a day. " +
 			"Usually the advert interval is set too short, or an app or script is sending them."})
 	}
 
@@ -359,6 +360,37 @@ func EvaluateHealth(in HealthInputs) MeshHealth {
 		h.Band, h.Label = "red", "Unhealthy"
 	}
 	return h
+}
+
+// advertCounts words how many adverts a listed node sent. A node first heard
+// inside the 6 h window gets its age instead of "the last 6 hours": for one an
+// hour old, the window's total and its busiest hour are the same adverts, which
+// read as a contradiction. An unknown first-heard time gives a huge age, so the
+// usual wording.
+func advertCounts(total, peak int, age time.Duration) string {
+	if age < 0 || age >= advertWindow {
+		return itoa(total) + " adverts in the last 6 hours and up to " + itoa(peak) + " in a single hour"
+	}
+	out := itoa(total) + " adverts since it was first heard " + agoText(age)
+	if peak < total {
+		out += ", up to " + itoa(peak) + " of them in a single hour"
+	}
+	return out
+}
+
+// agoText words a time under a day: "45 minutes ago", "3 hours ago".
+func agoText(d time.Duration) string {
+	n, unit := int(d.Minutes()), "minute"
+	if n < 1 {
+		return "less than a minute ago"
+	}
+	if n >= 60 {
+		n, unit = int(d.Hours()+0.5), "hour"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	return itoa(n) + " " + unit + " ago"
 }
 
 func raise(d *HealthDevice, band string) {

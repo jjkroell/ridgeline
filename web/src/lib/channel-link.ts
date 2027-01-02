@@ -13,7 +13,7 @@ import { channels, PUBLIC_KEY_HEX, SOS_ID, type Channel } from './channels.svelt
 import { env } from './env.svelte';
 import { deriveHashtagKey } from './channel-crypto';
 import { copyText } from './map-share';
-import { confirmer } from './confirm.svelte';
+import { confirmer, highlight } from './confirm.svelte';
 import { consent } from './consent.svelte';
 import { announce } from './announce.svelte';
 import { isSearchCrawler } from './crawler';
@@ -92,7 +92,7 @@ const find = (t: Target) => channels.list.find((c) => c.keyHex === t.keyHex);
 // Ask, then add. Resolves to the new channel's id, or null if it wasn't added.
 async function confirmAdd(t: Target): Promise<string | null> {
 	const ok = await confirmer.ask({
-		title: `Add ${t.name} to your channels?`,
+		title: `Add ${highlight(t.name)} to your channels?`,
 		message:
 			t.type === 'private'
 				? 'You opened a link to a private channel you don’t have in this browser. The link contains its key. The channel is saved in this browser only, and you can remove it at any time.'

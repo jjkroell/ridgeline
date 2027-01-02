@@ -3,7 +3,7 @@
 // capitals; everything else goes by exact spelling, because a hashtag channel's
 // key is a hash of its name: #Test and #test are separate channels.
 import { CHANNEL_SOURCES, type DiscoveredChannel } from '$lib/api';
-import { confirmer } from '$lib/confirm.svelte';
+import { confirmer, highlight } from '$lib/confirm.svelte';
 
 export interface ChannelGroup {
 	id: string;
@@ -66,9 +66,9 @@ export async function confirmSpelling(typed: string, discovered: DiscoveredChann
 	// phone the keyboard would cover the question.
 	(document.activeElement as HTMLElement | null)?.blur();
 	return confirmer.ask({
-		title: `Add ${name}?`,
+		title: `Add ${highlight(name)}?`,
 		message: alike.length
-			? `Ridgeline already knows ${alike.join(' and ')}. Capital letters make it a different channel, so you would not see the same messages.\n\nIf you meant ${alike.length > 1 ? 'one of those' : 'that one'}, choose Go back.`
+			? `Ridgeline already knows ${alike.map(highlight).join(' and ')}. Capital letters make it a different channel, so you would not see the same messages.\n\nIf you meant ${alike.length > 1 ? 'one of those' : 'that one'}, choose Go back.`
 			: 'Please check the spelling. It has to match exactly, including capital letters: #Test and #test are different channels.',
 		confirmLabel: `Add ${name}`,
 		cancelLabel: 'Go back'

@@ -13,7 +13,8 @@
 	import SosMonitors from '$lib/components/SosMonitors.svelte';
 	import { decryptGroupText } from '$lib/channel-crypto';
 	import { live } from '$lib/live.svelte';
-	import { api, CHANNEL_SOURCES, channelSourceColor, type LiveEvent } from '$lib/api';
+	import { api, type LiveEvent } from '$lib/api';
+	import { addedMatches, channelQuery, groupChannels } from '$lib/channel-groups';
 	import { ago } from '$lib/format';
 	import Linkify from '$lib/components/Linkify.svelte';
 	import Modal from '$lib/components/Modal.svelte';
@@ -132,15 +133,16 @@
 			discoveredLoaded = true;
 		}
 	}
-	// Names the user hasn't already added locally (compare on the '#'+name form).
-	const discoverableNew = $derived(
-		discovered.filter((d) => !channels.list.some((c) => c.name.toLowerCase() === ('#' + d.name).toLowerCase()))
-	);
-	// Phones can't hover, so tapping a legend entry shows its explanation.
-	let sourceHelp = $state('');
-	const discoverableSources = $derived(
-		CHANNEL_SOURCES.filter((s) => discoverableNew.some((d) => d.source === s.id))
-	);
+	let hashtagName = $state('');
+	// Already added here, by display name (hashtag channels carry their '#').
+	const mine = $derived(channels.list.map((c) => c.name));
+	// Discovered channels not added yet, grouped by how they were found. The
+	// name box doubles as the search, so a channel already listed turns up
+	// before it is typed in by hand.
+	const groups = $derived(groupChannels(discovered, mine, hashtagName));
+	const alreadyAdded = $derived(addedMatches(mine, hashtagName));
+	// Phones can't hover, so tapping a group's heading shows its explanation.
+	let helpFor = $state('');
 	function addDiscovered(name: string) {
 		// The window stays open so several can be added in a row; each added
 		// channel drops out of the list and shows in Your channels behind it.
@@ -152,7 +154,6 @@
 	$effect(() => {
 		if (adding) loadDiscovered();
 	});
-	let hashtagName = $state('');
 	let hashtagErr = $state<string | null>(null);
 	// Default on: adding a hashtag channel also offers it to the shared discovery
 	// list so the server tries it for everyone. Unticked keeps the add local.
@@ -202,7 +203,7 @@
 
 		{#if adding}
 			<div use:portal>
-			<Modal onclose={() => (adding = false)}>
+			<Modal onclose={() => (adding = false)} height={addKind === 'hashtag' ? 'h-[80vh]' : undefined}>
 			<div class="border-line/70 flex items-center gap-3 border-b px-4 py-3">
 				<h2 class="font-display text-fg flex-1 text-base font-700">Add a channel</h2>
 				<button onclick={() => (adding = false)} aria-label="Close" class="text-fg-dim active:text-fg grid h-9 w-9 place-items-center rounded-full"
@@ -220,7 +221,7 @@
 					<form class="space-y-2" onsubmit={(e) => { e.preventDefault(); addHashtag(); }}>
 						<div class="flex items-center gap-2">
 							<span class="text-fg-faint font-mono">#</span>
-							<input bind:value={hashtagName} placeholder="name" class={input} oninput={() => (hashtagErr = null)} />
+							<input bind:value={hashtagName} placeholder="search or add a name" aria-label="Search for or add a hashtag channel" autocomplete="off" autocapitalize="none" spellcheck="false" class={input} oninput={() => (hashtagErr = null)} />
 						</div>
 						<button type="submit" class="border-signal/50 bg-signal/10 text-signal w-full rounded-xl border py-2.5 text-sm font-600 disabled:opacity-40" disabled={!hashtagName.trim()}>Add hashtag</button>
 						<label class="text-fg-faint flex items-center gap-2 py-1 text-xs">
@@ -234,20 +235,26 @@
 					<div class="space-y-2">
 						{#if !discoveredLoaded}
 							<div class="text-fg-faint text-xs">Looking…</div>
-						{:else if discoverableNew.length === 0}
+						{:else if groups.length === 0 && !channelQuery(hashtagName)}
 							<div class="text-fg-faint text-xs">{discovered.length ? 'All discovered channels are already added.' : 'None confirmed yet.'}</div>
 						{:else}
-							<div class="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-								{#each discoverableSources as s (s.id)}
-									<button type="button" class={s.color} onclick={() => (sourceHelp = sourceHelp === s.help ? '' : s.help)}>{s.label}</button>
-								{/each}
-							</div>
-							{#if sourceHelp}<div class="text-fg-faint text-xs">{sourceHelp}</div>{/if}
-							<div class="flex flex-wrap gap-2">
-								{#each discoverableNew as d (d.name)}
-									<button type="button" onclick={() => addDiscovered(d.name)} class="border-line text-fg-dim active:border-signal/50 active:text-signal rounded-full border px-3 py-1.5 font-mono text-xs">+ <span class={channelSourceColor(d.source)}>#{d.name}</span></button>
-								{/each}
-							</div>
+							{#if alreadyAdded.length}<div class="text-fg-faint text-xs">Already in your channels: <span class="text-fg-dim font-mono break-words">{alreadyAdded.join(', ')}</span></div>{/if}
+							{#if groups.length === 0}
+								<div class="text-fg-faint text-xs">{alreadyAdded.length ? 'Nothing else discovered matches.' : 'No discovered channel matches. You can still add this name yourself.'}</div>
+							{/if}
+							{#each groups as g (g.id)}
+								<section class="space-y-2 pt-1" aria-label={g.label}>
+									<h3 class="text-xs">
+										<button type="button" aria-expanded={helpFor === g.id} onclick={() => (helpFor = helpFor === g.id ? '' : g.id)}><span class={g.color}>{g.label}</span><span class="text-fg-faint tnum ml-1.5">{g.channels.length}</span></button>
+									</h3>
+									{#if helpFor === g.id}<div class="text-fg-faint text-xs">{g.help}</div>{/if}
+									<div class="flex flex-wrap gap-2">
+										{#each g.channels as d (d.name)}
+											<button type="button" onclick={() => addDiscovered(d.name)} class="border-line text-fg-dim active:border-signal/50 active:text-signal rounded-full border px-3 py-1.5 font-mono text-xs">+ <span class={g.color}>#{d.name}</span></button>
+										{/each}
+									</div>
+								</section>
+							{/each}
 						{/if}
 					</div>
 				{:else}

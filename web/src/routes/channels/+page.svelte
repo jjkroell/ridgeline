@@ -13,7 +13,8 @@
 	import SosMonitors from '$lib/components/SosMonitors.svelte';
 	import { decryptGroupText } from '$lib/channel-crypto';
 	import { live } from '$lib/live.svelte';
-	import { api, CHANNEL_SOURCES, channelSourceColor, channelSourceTitle, type LiveEvent } from '$lib/api';
+	import { api, channelSourceTitle, type LiveEvent } from '$lib/api';
+	import { addedMatches, channelQuery, groupChannels } from '$lib/channel-groups';
 	import { ago } from '$lib/format';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import Tooltip from '$lib/components/Tooltip.svelte';
@@ -177,15 +178,14 @@
 			discoveredLoaded = true;
 		}
 	}
-	// Names the user hasn't already added locally (compare on the '#'+name form).
-	const discoverableNew = $derived(
-		discovered.filter(
-			(d) => !channels.list.some((c) => c.name.toLowerCase() === ('#' + d.name).toLowerCase())
-		)
-	);
-	const discoverableSources = $derived(
-		CHANNEL_SOURCES.filter((s) => discoverableNew.some((d) => d.source === s.id))
-	);
+	let hashtagName = $state('');
+	// Already added here, by display name (hashtag channels carry their '#').
+	const mine = $derived(channels.list.map((c) => c.name));
+	// Discovered channels not added yet, grouped by how they were found. The
+	// name box doubles as the search, so a channel already listed turns up
+	// before it is typed in by hand.
+	const groups = $derived(groupChannels(discovered, mine, hashtagName));
+	const alreadyAdded = $derived(addedMatches(mine, hashtagName));
 	function addDiscovered(name: string) {
 		const err = channels.addHashtag(name);
 		// The window stays open so several can be added in a row; each added
@@ -198,7 +198,6 @@
 	$effect(() => {
 		if (adding) loadDiscovered();
 	});
-	let hashtagName = $state('');
 	let hashtagErr = $state<string | null>(null);
 	// Default on: adding a hashtag channel also offers it to the shared discovery
 	// list so the server tries it for everyone. Unticked keeps the add local.
@@ -327,7 +326,7 @@
 			</div>
 
 			{#if adding}
-				<Modal onclose={() => (adding = false)}>
+				<Modal onclose={() => (adding = false)} height={addKind === 'hashtag' ? 'h-[80vh]' : undefined}>
 				<div class="border-line/70 flex items-center gap-3 border-b px-5 py-4">
 					<h2 class="font-display text-fg flex-1 text-lg font-700">Add a channel</h2>
 					<button
@@ -356,7 +355,7 @@
 						<form class="space-y-2" onsubmit={(e) => { e.preventDefault(); addHashtag(); }}>
 							<div class="flex items-center gap-1.5">
 								<span class="text-fg-faint font-mono text-sm">#</span>
-								<input bind:value={hashtagName} placeholder="name" class={inputCls} oninput={() => (hashtagErr = null)} />
+								<input bind:value={hashtagName} placeholder="search or add a name" aria-label="Search for or add a hashtag channel" autocomplete="off" autocapitalize="none" spellcheck="false" class={inputCls} oninput={() => (hashtagErr = null)} />
 								<button type="submit" class={btnCls} disabled={!hashtagName.trim()}>Add</button>
 							</div>
 							<Tooltip text="Will appear here once traffic is heard on channel">
@@ -371,27 +370,31 @@
 						<div class="space-y-2">
 							{#if !discoveredLoaded}
 								<div class="text-fg-faint text-xs">Looking…</div>
-							{:else if discoverableNew.length === 0}
-								<div class="text-fg-faint text-xs">
-									{discovered.length ? 'All discovered channels are already added.' : 'None confirmed yet.'}
-								</div>
+							{:else if groups.length === 0 && !channelQuery(hashtagName)}
+								<div class="text-fg-faint text-xs">{discovered.length ? 'All discovered channels are already added.' : 'None confirmed yet.'}</div>
 							{:else}
-								<div class="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-									{#each discoverableSources as s (s.id)}
-										<Tooltip text={s.help} expert={({ user: EX.channelShared, harvested: EX.channelMentioned, wordlist: EX.channelBruteForce } as Record<string, string>)[s.id] ?? ''}><span class={s.color}>{s.label}</span></Tooltip>
-									{/each}
-								</div>
-								<div class="flex flex-wrap gap-1.5">
-									{#each discoverableNew as d (d.name)}
-										<Tooltip text="Add #{d.name} to your channels. {channelSourceTitle(d)}">
-											<button
-												type="button"
-												onclick={() => addDiscovered(d.name)}
-												class="text-fg-dim hover:border-signal/50 hover:text-signal border-line rounded-[var(--radius)] border px-2 py-1 font-mono text-xs transition-colors"
-											>+ <span class={channelSourceColor(d.source)}>#{d.name}</span></button>
-										</Tooltip>
-									{/each}
-								</div>
+								{#if alreadyAdded.length}<div class="text-fg-faint text-xs">Already in your channels: <span class="text-fg-dim font-mono break-words">{alreadyAdded.join(', ')}</span></div>{/if}
+								{#if groups.length === 0}
+									<div class="text-fg-faint text-xs">{alreadyAdded.length ? 'Nothing else discovered matches.' : 'No discovered channel matches. You can still add this name yourself.'}</div>
+								{/if}
+								{#each groups as g (g.id)}
+									<section class="space-y-1.5 pt-1" aria-label={g.label}>
+										<h3 class="text-xs">
+											<Tooltip text={g.help} expert={({ user: EX.channelShared, harvested: EX.channelMentioned, wordlist: EX.channelBruteForce } as Record<string, string>)[g.id] ?? ''}><span class={g.color}>{g.label}</span><span class="text-fg-faint tnum ml-1.5">{g.channels.length}</span></Tooltip>
+										</h3>
+										<div class="flex flex-wrap gap-1.5">
+											{#each g.channels as d (d.name)}
+												<Tooltip text="Add #{d.name} to your channels. {channelSourceTitle(d)}">
+													<button
+														type="button"
+														onclick={() => addDiscovered(d.name)}
+														class="text-fg-dim hover:border-signal/50 hover:text-signal border-line rounded-[var(--radius)] border px-2 py-1 font-mono text-xs transition-colors"
+													>+ <span class={g.color}>#{d.name}</span></button>
+												</Tooltip>
+											{/each}
+										</div>
+									</section>
+								{/each}
 							{/if}
 						</div>
 					{:else}

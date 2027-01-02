@@ -166,10 +166,9 @@ class Channels {
 		const clean = name.trim().replace(/^#+/, '').trim();
 		if (!clean) return 'Enter a channel name.';
 		const display = '#' + clean;
-		if (this.list.some((c) => c.name.toLowerCase() === display.toLowerCase())) {
-			return 'That channel is already added.';
-		}
+		// By key, so by exact spelling: #Test and #test are separate channels.
 		const keyHex = deriveHashtagKey(clean);
+		if (this.list.some((c) => c.keyHex === keyHex)) return 'That channel is already added.';
 		this.list = [
 			...this.list,
 			{ id: rid(), name: display, type: 'hashtag', keyHex, hashByte: channelHashByte(keyHex) }

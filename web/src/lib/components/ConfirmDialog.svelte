@@ -1,13 +1,17 @@
 <script lang="ts">
 	// Renders the confirmer singleton's current dialog. Mount once per root
 	// layout. Uses the shared Modal shell for backdrop / Escape / click-outside.
+	// Drawn last under <body> each time it opens, so it lands on top of a modal
+	// that asked the question rather than behind it.
 	import Modal from './Modal.svelte';
+	import { portal } from '$lib/portal';
 	import { confirmer } from '$lib/confirm.svelte';
 
 	const s = $derived(confirmer.state);
 </script>
 
 {#if s.open}
+	<div use:portal>
 	<Modal onclose={() => confirmer.cancel()} maxWidth={s.code ? 'md:max-w-[34rem]' : undefined}>
 		<div class="px-6 py-5">
 			<h2 class="font-display text-fg text-lg font-700 break-words">{s.title}</h2>
@@ -45,4 +49,5 @@
 			>
 		</div>
 	</Modal>
+	</div>
 {/if}

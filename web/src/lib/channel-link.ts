@@ -109,7 +109,7 @@ async function confirmAdd(t: Target): Promise<string | null> {
 	}
 	const added = find(t);
 	if (added) return added.id;
-	// Only a name differing in case gets here: a separate channel on the mesh.
+	// Not expected (find() and the add both go by key), but never fail silently.
 	await confirmer.tell({
 		title: `${t.name} wasn’t added`,
 		message: err ?? 'This channel could not be added.'

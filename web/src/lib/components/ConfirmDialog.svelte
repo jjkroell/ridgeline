@@ -5,20 +5,20 @@
 	// that asked the question rather than behind it.
 	import Modal from './Modal.svelte';
 	import { portal } from '$lib/portal';
-	import { confirmer } from '$lib/confirm.svelte';
+	import { confirmer, highlightParts } from '$lib/confirm.svelte';
 
 	const s = $derived(confirmer.state);
 </script>
+
+{#snippet marked(text: string)}{#each highlightParts(text) as part, i (i)}{#if i % 2}<span class="text-signal font-700">{part}</span>{:else}{part}{/if}{/each}{/snippet}
 
 {#if s.open}
 	<div use:portal>
 	<Modal onclose={() => confirmer.cancel()} maxWidth={s.code ? 'md:max-w-[34rem]' : undefined}>
 		<div class="px-6 py-5">
-			<h2 class="font-display text-fg text-lg font-700 break-words">{s.title}</h2>
+			<h2 class="font-display text-fg text-lg font-700 break-words">{@render marked(s.title)}</h2>
 			{#if s.message}
-				<p class="text-fg-dim mt-2 text-sm leading-relaxed break-words whitespace-pre-line">
-					{s.message}
-				</p>
+				<p class="text-fg-dim mt-2 text-sm leading-relaxed break-words whitespace-pre-line">{@render marked(s.message)}</p>
 			{/if}
 			{#if s.code}
 				<div

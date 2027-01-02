@@ -9,7 +9,17 @@
 // when the single OK button is pressed. Both close on Escape / backdrop click
 // (treated as cancel / dismiss).
 
+// Marks the ends of highlighted text. A control character, so no real text has it.
+const MARK = '\u0001';
+
+/** Highlight part of a title or message: `Add ${highlight(name)}?` */
+export const highlight = (text: string) => MARK + text + MARK;
+
+/** Split marked text for display: every odd part is highlighted. */
+export const highlightParts = (text: string) => text.split(MARK);
+
 export type ConfirmOpts = {
+	/** May contain highlight()ed parts, as may the message. */
 	title: string;
 	message?: string;
 	/** Confirm button label. Default "Confirm". */

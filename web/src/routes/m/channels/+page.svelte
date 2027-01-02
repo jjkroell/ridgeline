@@ -14,7 +14,8 @@
 	import { decryptGroupText } from '$lib/channel-crypto';
 	import { live } from '$lib/live.svelte';
 	import { api, type LiveEvent } from '$lib/api';
-	import { addedMatches, channelQuery, groupChannels } from '$lib/channel-groups';
+	import { confirmer } from '$lib/confirm.svelte';
+	import { addedMatches, channelQuery, confirmSpelling, groupChannels } from '$lib/channel-groups';
 	import { ago } from '$lib/format';
 	import Linkify from '$lib/components/Linkify.svelte';
 	import Modal from '$lib/components/Modal.svelte';
@@ -161,8 +162,9 @@
 	let privateName = $state('');
 	let privateKey = $state('');
 	let privateErr = $state<string | null>(null);
-	function addHashtag() {
+	async function addHashtag() {
 		const name = hashtagName;
+		if (!(await confirmSpelling(name, discovered, mine))) return;
 		hashtagErr = channels.addHashtag(name);
 		if (!hashtagErr) {
 			// Best-effort: a failure never blocks the local add.
@@ -203,7 +205,7 @@
 
 		{#if adding}
 			<div use:portal>
-			<Modal onclose={() => (adding = false)} height={addKind === 'hashtag' ? 'h-[80vh]' : undefined}>
+			<Modal onclose={() => (adding = false)} closeOnEscape={!confirmer.state.open} height={addKind === 'hashtag' ? 'h-[80vh]' : undefined}>
 			<div class="border-line/70 flex items-center gap-3 border-b px-4 py-3">
 				<h2 class="font-display text-fg flex-1 text-base font-700">Add a channel</h2>
 				<button onclick={() => (adding = false)} aria-label="Close" class="text-fg-dim active:text-fg grid h-9 w-9 place-items-center rounded-full"
@@ -223,6 +225,7 @@
 							<span class="text-fg-faint font-mono">#</span>
 							<input bind:value={hashtagName} placeholder="search or add a name" aria-label="Search for or add a hashtag channel" autocomplete="off" autocapitalize="none" spellcheck="false" class={input} oninput={() => (hashtagErr = null)} />
 						</div>
+						<div class="text-fg-faint text-xs">Spelling has to match exactly, including capital letters.</div>
 						<button type="submit" class="border-signal/50 bg-signal/10 text-signal w-full rounded-xl border py-2.5 text-sm font-600 disabled:opacity-40" disabled={!hashtagName.trim()}>Add hashtag</button>
 						<label class="text-fg-faint flex items-center gap-2 py-1 text-xs">
 							<input type="checkbox" bind:checked={shareToPool} class="accent-signal h-4 w-4" />

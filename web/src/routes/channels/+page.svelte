@@ -14,7 +14,8 @@
 	import { decryptGroupText } from '$lib/channel-crypto';
 	import { live } from '$lib/live.svelte';
 	import { api, channelSourceTitle, type LiveEvent } from '$lib/api';
-	import { addedMatches, channelQuery, groupChannels } from '$lib/channel-groups';
+	import { confirmer } from '$lib/confirm.svelte';
+	import { addedMatches, channelQuery, confirmSpelling, groupChannels } from '$lib/channel-groups';
 	import { ago } from '$lib/format';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import Tooltip from '$lib/components/Tooltip.svelte';
@@ -206,8 +207,9 @@
 	let privateKey = $state('');
 	let privateErr = $state<string | null>(null);
 
-	function addHashtag() {
+	async function addHashtag() {
 		const name = hashtagName;
+		if (!(await confirmSpelling(name, discovered, mine))) return;
 		hashtagErr = channels.addHashtag(name);
 		if (!hashtagErr) {
 			const added = channels.list[channels.list.length - 1];
@@ -326,7 +328,7 @@
 			</div>
 
 			{#if adding}
-				<Modal onclose={() => (adding = false)} height={addKind === 'hashtag' ? 'h-[80vh]' : undefined}>
+				<Modal onclose={() => (adding = false)} closeOnEscape={!confirmer.state.open} height={addKind === 'hashtag' ? 'h-[80vh]' : undefined}>
 				<div class="border-line/70 flex items-center gap-3 border-b px-5 py-4">
 					<h2 class="font-display text-fg flex-1 text-lg font-700">Add a channel</h2>
 					<button
@@ -358,6 +360,7 @@
 								<input bind:value={hashtagName} placeholder="search or add a name" aria-label="Search for or add a hashtag channel" autocomplete="off" autocapitalize="none" spellcheck="false" class={inputCls} oninput={() => (hashtagErr = null)} />
 								<button type="submit" class={btnCls} disabled={!hashtagName.trim()}>Add</button>
 							</div>
+							<div class="text-fg-faint text-xs">Spelling has to match exactly, including capital letters.</div>
 							<Tooltip text="Will appear here once traffic is heard on channel">
 								<label class="text-fg-faint flex cursor-pointer items-center gap-1.5 text-xs">
 									<input type="checkbox" bind:checked={shareToPool} class="accent-signal" />
